@@ -93,6 +93,7 @@ function speakNow(text, langCode) {
 // One shared Web Audio context. (Was `beep._ctx`, which threw a hidden
 // ReferenceError inside the try, so every beep was silent.)
 let _ctx = null;
+let _tracked = null;
 function toneCtx() {
   if (!_ctx) _ctx = new (window.AudioContext || window.webkitAudioContext)();
   if (_ctx.state === 'suspended') _ctx.resume();
@@ -130,6 +131,37 @@ export const Audio = {
     const voices = synth?.getVoices?.() || [];
     const prefix = String(LANG_CODE[lang] || lang).split('-')[0].toLowerCase();
     return voices.some(v => String(v.lang).toLowerCase().replace('_', '-').startsWith(prefix));
+  },
+
+  // Speak with progress callbacks, for read-along word highlighting.
+  // opts: { alt (hand-spelled Devanagari for Urdu), rate, onStart, onBoundary(charIndex, name), onEnd }
+  // Returns { spoken } = the exact text handed to the engine (charIndex refers to it), or null.
+  speakTracked(text, lang, opts) {
+    const o = opts || {};
+    if (!synth || !text) return null;
+    let r;
+    const voices = synth.getVoices ? synth.getVoices() || [] : [];
+    if (lang === 'ur' && o.alt && !hasLangVoice('ur') && (hasLangVoice('hi') || !voices.length)) r = { text: o.alt, code: 'hi-IN' };
+    else r = route(text, lang);
+    const u = buildUtterance(r.text, r.code);
+    if (o.rate) u.rate = o.rate;
+    u.onstart = () => { if (o.onStart) o.onStart(); };
+    u.onboundary = e => { if (o.onBoundary) o.onBoundary(e.charIndex, e.name); };
+    u.onend = () => { if (o.onEnd) o.onEnd(); };
+    u.onerror = () => { if (o.onEnd) o.onEnd(); };
+    _tracked = u;   // hold a reference: Chrome can garbage-collect it and lose onend
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      setTimeout(() => { if (_tracked === u) synth.speak(u); }, 60);
+    } else {
+      synth.speak(u);
+    }
+    return { spoken: r.text };
+  },
+
+  stop() {
+    _tracked = null;
+    try { if (synth) synth.cancel(); } catch {}
   },
 
   speakSequence(items, gapMs = 250) {
