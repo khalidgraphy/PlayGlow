@@ -12,12 +12,12 @@
 // Progress per profile in `playglow:phr:<pid>` {seen[], match, build, me};
 // settings (slow) in `playglow:phr:settings`.
 // About me starts with an "All about me" card: name and age, plus optional
-// birthday (month, day, year), birthplace, father's name, brothers, sisters, favourite
+// birthday (month, day, year), birthplace, father's and mother's names, brothers, sisters, favourite
 // colour (12) and fruit (12). Once filled in, the group opens with the kid's
 // own phrases and praise uses their name. `me` = {name, nameUr, age, bmonth,
-// bday, byear, place, placeUr, dad, dadUr, bro, sis, colour, fruit}.
+// bday, byear, place, placeUr, dad, dadUr, mom, momUr, bro, sis, colour, fruit}.
 // Before that, About me shows an example kid (EXAMPLE_ME: Meeran, born
-// October 2020 in Quetta) in place of the sample age and birthday lines.
+// October 2020 in Quetta, father Khalid, mother Noor Bano) in place of the sample age and birthday lines.
 
 import { Audio } from '../audio.js';
 import { Storage } from '../storage.js';
@@ -105,7 +105,9 @@ const CITIES = [
   ['Fujairah', 'فجیرہ', 'फ़ुजैरा', 'الفجيرة'], ['Umm Al Quwain', 'ام القیوین', 'उम्म अल क़ुवैन', 'أم القيوين'],
 ];
 // Example shown in About me until the kid fills in their own card.
-const EXAMPLE_ME = { name: 'Meeran', nameUr: 'میران', bmonth: 10, byear: 2020, place: 'Quetta' };
+const EXAMPLE_ME = { name: 'Meeran', nameUr: 'میران', bmonth: 10, byear: 2020, place: 'Quetta',
+  dad: 'Khalid', dadUr: 'خالد', mom: 'Noor Bano', momUr: 'نور بانو',
+  nameHi: 'मीरान', dadHi: 'ख़ालिद', momHi: 'नूर बानो' };   // *Hi = hand spelling for the Hindi voice
 function ageFrom(y, m) {
   const now = new Date();
   return now.getFullYear() - y - (now.getMonth() + 1 < m ? 1 : 0);
@@ -120,7 +122,7 @@ const isNum = v => typeof v === 'number' && !isNaN(v);
 // stands in for (hidden from the list, and it counts as that one for progress).
 function personal(me, example) {
   const L = (en, ur, ro, hi, ar, id, base) => ({ id, base, cat: 'me', mine: !example, ex: !!example, en, ur, ro, hi, ar });
-  const n = me.name, u = me.nameUr || me.name, h = me.nameUr ? toDevanagari(me.nameUr) : me.name, ua = arName(u);
+  const n = me.name, u = me.nameUr || me.name, h = me.nameHi || (me.nameUr ? toDevanagari(me.nameUr) : me.name), ua = arName(u);
   const out = [L(`Hello! My name is ${n}.`, `ہیلو! میرا نام ${u} ہے۔`, `Hello! Mera naam ${n} hai.`, `हैलो! मेरा नाम ${h} है.`, `مرحبا! اسمي ${ua}.`, 'my_name')];
   const a = AGE_W[me.age];
   if (a) out.push(L(`I am ${a[0]} years old.`, `میری عمر ${a[1]} سال ہے۔`, `Meri umar ${a[2]} saal hai.`, `मेरी उम्र ${a[3]} साल है.`, `عمري ${a[4]}.`, 'my_age', 'me0'));
@@ -137,8 +139,12 @@ function personal(me, example) {
     out.push(L(`I was born in ${me.place}.`, `میری پیدائش ${pu} میں ہوئی۔`, `Meri paidaish ${me.place} mein hui.`, `मेरी पैदाइश ${ph} में हुई.`, `ولدت في ${pa}.`, 'my_place'));
   }
   if (me.dad) {
-    const du = me.dadUr || me.dad, dh = me.dadUr ? toDevanagari(me.dadUr) : me.dad;
+    const du = me.dadUr || me.dad, dh = me.dadHi || (me.dadUr ? toDevanagari(me.dadUr) : me.dad);
     out.push(L(`My father's name is ${me.dad}.`, `میرے ابو کا نام ${du} ہے۔`, `Mere Abbu ka naam ${me.dad} hai.`, `मेरे अब्बू का नाम ${dh} है.`, `اسم أبي ${arName(du)}.`, 'my_dad'));
+  }
+  if (me.mom) {
+    const mu = me.momUr || me.mom, mh = me.momHi || (me.momUr ? toDevanagari(me.momUr) : me.mom);
+    out.push(L(`My mother's name is ${me.mom}.`, `میری امی کا نام ${mu} ہے۔`, `Meri Ammi ka naam ${me.mom} hai.`, `मेरी अम्मी का नाम ${mh} है.`, `اسم أمي ${arName(mu)}.`, 'my_mom'));
   }
   if (isNum(me.bro)) {
     const b = me.bro, w = NUM_W[b];
@@ -548,6 +554,10 @@ export const talkTime = {
           <input id="ph-me-dad" class="ph-me-in" type="text" maxlength="24" autocomplete="off" autocapitalize="words" placeholder="Abbu's name" value="${esc(cur.dad || '')}">
           <label class="ph-me-lbl" for="ph-me-dadur">Father's name in Urdu <span>(optional)</span></label>
           <input id="ph-me-dadur" class="ph-me-in ph-me-ur" type="text" dir="rtl" lang="ur" maxlength="24" autocomplete="off" placeholder="مثلاً: عمران" value="${esc(cur.dadUr || '')}">
+          <label class="ph-me-lbl" for="ph-me-mom">My mother's name</label>
+          <input id="ph-me-mom" class="ph-me-in" type="text" maxlength="24" autocomplete="off" autocapitalize="words" placeholder="Ammi's name" value="${esc(cur.mom || '')}">
+          <label class="ph-me-lbl" for="ph-me-momur">Mother's name in Urdu <span>(optional)</span></label>
+          <input id="ph-me-momur" class="ph-me-in ph-me-ur" type="text" dir="rtl" lang="ur" maxlength="24" autocomplete="off" placeholder="مثلاً: نور بانو" value="${esc(cur.momUr || '')}">
           <div class="ph-me-lbl">Brothers</div>
           <div class="ph-me-grid g6">${chipRow('ph-me-age', 'bro', SIBS)}</div>
           <div class="ph-me-lbl">Sisters</div>
@@ -589,6 +599,9 @@ export const talkTime = {
         let placeUr = cleanUrdu(val('#ph-me-placeur'));
         if (!placeUr && URDU_CH.test(place)) placeUr = place;
         let dadUr = cleanUrdu(val('#ph-me-dadur'));
+        const mom = cleanName(val('#ph-me-mom'));
+        let momUr = cleanUrdu(val('#ph-me-momur'));
+        if (!momUr && URDU_CH.test(mom)) momUr = mom;
         if (!name) { msgBad(msg); msg.textContent = '✏️ Type your name first'; return; }
         if (!f.age) { msgBad(msg); msg.textContent = '👆 Tap your age'; return; }
         if (!nameUr && URDU_CH.test(name)) nameUr = name;
@@ -600,7 +613,7 @@ export const talkTime = {
           if (bday > max) { msgBad(msg); msg.textContent = `📅 ${MONTHS[f.bmonth - 1][0]} has only ${max} days`; return; }
         }
         if (bday && !f.bmonth) { msgBad(msg); msg.textContent = '📅 Tap your birthday month too'; return; }
-        s.me = { name, nameUr, age: f.age, bmonth: f.bmonth || 0, bday, byear, place, placeUr: place ? placeUr : '', dad, dadUr: dad ? dadUr : '',
+        s.me = { name, nameUr, age: f.age, bmonth: f.bmonth || 0, bday, byear, place, placeUr: place ? placeUr : '', dad, dadUr: dad ? dadUr : '', mom, momUr: mom ? momUr : '',
           bro: f.bro, sis: f.sis, colour: f.colour, fruit: f.fruit };
         save();
         meLater = false;
