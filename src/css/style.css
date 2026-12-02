@@ -2770,3 +2770,25 @@ body::before {
   .ph-w, .ph-w.hl { transition: none; transform: none; }
   .ph-slot.filled, .ph-tile.shake { animation: none; }
 }
+/* Talk Time: my name and age (About me) */
+.ph-hello:empty { display: none; }
+.ph-hello { font-size: 17px; font-weight: 800; color: #00838F; text-align: center; margin-bottom: 4px; }
+.ph-me { gap: 8px; align-items: stretch; text-align: left; }
+.ph-me-emoji { font-size: 48px; line-height: 1.1; text-align: center; }
+.ph-me-t { font-size: 22px; font-weight: 800; color: var(--ink); text-align: center; }
+.ph-me .ab-hint { text-align: center; }
+.ph-me-lbl { font-size: 14px; font-weight: 800; color: var(--ink); margin-top: 4px; }
+.ph-me-lbl span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.ph-me-in { width: 100%; box-sizing: border-box; border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px; font: inherit;
+  font-size: 18px; font-weight: 700; color: var(--ink); background: #fff; }
+.ph-me-in:focus { outline: none; border-color: #00ACC1; box-shadow: 0 0 0 3px #00ACC133; }
+.ph-me-in.ph-me-ur { font-family: 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', serif; font-size: 18px; line-height: 2; padding: 4px 12px; }
+.ph-me-ages { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1fr; gap: 6px; }
+.ph-me-age { border: 2px solid var(--line); background: #fff; border-radius: 12px; padding: 9px 0; font: inherit; font-size: 18px; font-weight: 800;
+  color: var(--ink); cursor: pointer; }
+.ph-me-age.on { border-color: #00ACC1; background: linear-gradient(135deg, #FFF9C4, #FFE066); }
+.ph-me .ab-nav { justify-content: center; }
+.ph-me-strip { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; background: #E0F7FA;
+  border-radius: 14px; padding: 6px 8px 6px 12px; font-size: 15px; font-weight: 700; color: #00838F; margin-bottom: 8px; }
+.ph-me-strip b { color: var(--ink); }
+.ph-card.mine { box-shadow: 0 0 0 3px #FFE066, 0 6px 18px rgba(255, 180, 0, .25); }

@@ -9,12 +9,16 @@
 //     English words in the right order).
 // Highlight timing: uses the speech engine's word "boundary" events when the
 // phone sends them; otherwise an estimate from word length and voice speed.
-// Progress per profile in `playglow:phr:<pid>` {seen[], match, build};
+// Progress per profile in `playglow:phr:<pid>` {seen[], match, build, me};
 // settings (slow) in `playglow:phr:settings`.
+// About me starts with a "my name and age" card. Once filled in, the group
+// opens with the kid's own phrases ("Hello! My name is Ali.", their real age)
+// and praise uses their name. `me` = {name, nameUr (optional), age}.
 
 import { Audio } from '../audio.js';
 import { Storage } from '../storage.js';
 import { PHRASE_CATS } from './phrases_data.js';
+import { toDevanagari } from '../urduVoice.js';
 
 const ALL = [];
 PHRASE_CATS.forEach(c => c.items.forEach((r, i) => {
@@ -22,6 +26,47 @@ PHRASE_CATS.forEach(c => c.items.forEach((r, i) => {
 }));
 const CAT = {};
 PHRASE_CATS.forEach(c => { CAT[c.key] = c; });
+const IDS = {};
+ALL.forEach(p => { IDS[p.id] = true; });
+
+// Age words: [English, Urdu, Roman, Devanagari, Arabic with the right noun form]
+const AGES = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const AGE_W = {
+  3: ['three', 'تین', 'teen', 'तीन', 'ثلاث سنوات'],
+  4: ['four', 'چار', 'chaar', 'चार', 'أربع سنوات'],
+  5: ['five', 'پانچ', 'paanch', 'पाँच', 'خمس سنوات'],
+  6: ['six', 'چھ', 'chhe', 'छह', 'ست سنوات'],
+  7: ['seven', 'سات', 'saat', 'सात', 'سبع سنوات'],
+  8: ['eight', 'آٹھ', 'aath', 'आठ', 'ثماني سنوات'],
+  9: ['nine', 'نو', 'nau', 'नौ', 'تسع سنوات'],
+  10: ['ten', 'دس', 'das', 'दस', 'عشر سنوات'],
+  11: ['eleven', 'گیارہ', 'gyarah', 'ग्यारह', 'إحدى عشرة سنة'],
+  12: ['twelve', 'بارہ', 'barah', 'बारह', 'اثنتا عشرة سنة'],
+};
+const URDU_CH = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+// The kid's own phrases. Urdu and Arabic lines use the Urdu spelling of the
+// name when given, else the typed name. 'my_age' stands in for the sample
+// "I am five years old." (me0) and counts as it for progress.
+function personal(me) {
+  const n = me.name, u = me.nameUr || me.name, h = me.nameUr ? toDevanagari(me.nameUr) : me.name;
+  const a = AGE_W[me.age];
+  const out = [{ id: 'my_name', cat: 'me', mine: true, en: `Hello! My name is ${n}.`, ur: `ہیلو! میرا نام ${u} ہے۔`,
+    ro: `Hello! Mera naam ${n} hai.`, hi: `हैलो! मेरा नाम ${h} है.`, ar: `مرحبا! اسمي ${u}.` }];
+  if (a) out.push({ id: 'my_age', base: 'me0', cat: 'me', mine: true, en: `I am ${a[0]} years old.`, ur: `میری عمر ${a[1]} سال ہے۔`,
+    ro: `Meri umar ${a[2]} saal hai.`, hi: `मेरी उम्र ${a[3]} साल है.`, ar: `عمري ${a[4]}.` });
+  out.push({ id: 'my_meet', cat: 'me', mine: true, en: `I am ${n}. Nice to meet you!`, ur: `میں ${u} ہوں۔ آپ سے مل کر خوشی ہوئی!`,
+    ro: `Main ${n} hoon. Aap se mil kar khushi hui!`, hi: `मैं ${h} हूँ. आप से मिल कर ख़ुशी हुई!`, ar: `أنا ${u}. تشرفت بمعرفتك!` });
+  return out;
+}
+function cleanName(v) {
+  const t = String(v || '').replace(/[<>"&{}\[\]0-9@#$%^*_=+|\\/~`;:!?.,()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 24);
+  return t.split(' ').map(w => (URDU_CH.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+}
+function cleanUrdu(v) {
+  return String(v || '').replace(/[^\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF\s]/g, ' ').replace(/[\u060C\u061B\u061F\u06D4]/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 24);
+}
 
 const MATCH_LEN = 10;
 const BUILD_LEN = 8;
@@ -61,6 +106,7 @@ export const talkTime = {
       s.seen = s.seen.filter(id => ALL.some(p => p.id === id));
       s.match = s.match || 0;
       s.build = s.build || 0;
+      if (!s.me || typeof s.me !== 'object' || !s.me.name) delete s.me;
       return s;
     }
     function save() { try { localStorage.setItem(key(), JSON.stringify(s)); } catch (e) {} }
@@ -76,9 +122,11 @@ export const talkTime = {
     let tok = 0;            // bumps on every new read or stop; old callbacks check it
     const timers = [];
     let watchdog = null;
+    let meLater = false;    // tapped "Later" on the name and age card this visit
 
     stage.innerHTML = `
       <div class="an-root ph-root">
+        <div class="ph-hello" id="ph-hello"></div>
         <div class="ab-progress-row">
           <span class="ab-progress-text" id="ph-ptext"></span>
           <span class="ab-streak" id="ph-best"></span>
@@ -99,9 +147,30 @@ export const talkTime = {
     const body = stage.querySelector('#ph-body');
     const chips = stage.querySelector('#ph-cats');
     const alive = () => document.body.contains(root);
-    const list = () => ALL.filter(p => cat === 'all' || p.cat === cat);
-    const seen = p => s.seen.indexOf(p.id) >= 0;
-    const meet = p => { if (!seen(p)) { s.seen.push(p.id); save(); renderTop(); } };
+    function list() {
+      const base = ALL.filter(p => cat === 'all' || p.cat === cat);
+      if (!s.me || (cat !== 'all' && cat !== 'me')) return base;
+      const mine = personal(s.me);
+      const out = base.filter(p => !mine.some(m => m.base === p.id));
+      let at = -1;
+      for (let k = 0; k < out.length; k++) if (out[k].cat === 'me') { at = k; break; }
+      out.splice(at < 0 ? 0 : at, 0, ...mine);
+      return out;
+    }
+    const seen = p => s.seen.indexOf(p.base || p.id) >= 0;
+    const meet = p => {
+      const id = p.base || p.id;
+      if (IDS[id] && s.seen.indexOf(id) < 0) { s.seen.push(id); save(); renderTop(); }
+    };
+    function kidName() {
+      if (s.me && s.me.name) return s.me.name;
+      const pr = Storage.getActiveProfile();
+      return (pr && pr.name) || '';
+    }
+    function cheer() {
+      const pr = pick(PRAISE), n = kidName();
+      return n && Math.random() < 0.6 ? pr.replace(/!$/, `, ${n}!`) : pr;
+    }
     const rate = () => (cfg.slow ? 0.6 : 0.85);
 
     stage.querySelectorAll('.ab-tab').forEach(b => { b.onclick = () => { halt(); show(b.dataset.view); }; });
@@ -112,6 +181,8 @@ export const talkTime = {
     show('learn');   // after every const above (TDZ)
 
     function renderTop() {
+      const n = kidName();
+      stage.querySelector('#ph-hello').textContent = n ? `👋 Salam, ${n}!` : '';
       stage.querySelector('#ph-ptext').textContent = `💬 ${s.seen.length} / ${ALL.length} phrases`;
       const best = [];
       if (s.match) best.push(`🎯 ${s.match}/${MATCH_LEN}`);
@@ -231,13 +302,17 @@ export const talkTime = {
 
     // ---------- Learn ----------
     function renderCard(speak, autoGo) {
+      if (cat === 'me' && !s.me && !meLater) { renderMeForm(); return; }
       const L = list();
       if (pos >= L.length) pos = 0;
       const p = L[pos];
       const c = CAT[p.cat];
-      body.innerHTML = `
-        <div class="ab-card ph-card${seen(p) ? ' learned' : ''}">
-          <div class="ab-count">${c.emoji} ${esc(c.label)} · ${pos + 1} / ${L.length}${seen(p) ? ' · ✓' : ''}</div>
+      const strip = (cat === 'me' || p.mine) ? `<div class="ph-me-strip">${s.me
+        ? `<span>🪪 <b>${esc(s.me.name)}</b>${s.me.age ? ` · ${s.me.age} years` : ''}</span><button class="fv-chip" id="ph-me-edit">✏️ Change</button>`
+        : '<button class="fv-chip" id="ph-me-edit">🪪 Add my name and age</button>'}</div>` : '';
+      body.innerHTML = `${strip}
+        <div class="ab-card ph-card${seen(p) ? ' learned' : ''}${p.mine ? ' mine' : ''}">
+          <div class="ab-count">${c.emoji} ${esc(c.label)} · ${pos + 1} / ${L.length}${p.mine ? ' · 🌟 About you' : ''}${seen(p) ? ' · ✓' : ''}</div>
           <div class="ph-block ph-en-b">
             <div class="ph-lbl">English</div>
             <div class="ph-line ph-en" id="ph-en" lang="en">${spans(p.en)}</div>
@@ -266,6 +341,8 @@ export const talkTime = {
           <button class="ww-ctrl" id="ph-prev" ${pos === 0 ? 'disabled' : ''}>◀ Back</button>
           <button class="ww-ctrl ab-next" id="ph-next">${pos === L.length - 1 ? 'Play 🎯' : 'Next ▶'}</button>
         </div>`;
+      const meEdit = body.querySelector('#ph-me-edit');
+      if (meEdit) meEdit.onclick = () => { halt(); renderMeForm(); };
       const enL = body.querySelector('#ph-en');
       const urL = body.querySelector('#ph-ur');
       const arL = body.querySelector('#ph-ar');
@@ -318,6 +395,54 @@ export const talkTime = {
       else if (speak) readEn();
     }
 
+    // ---------- My name and age (start of About me) ----------
+    function renderMeForm() {
+      const prof = Storage.getActiveProfile() || {};
+      const cur = s.me || {};
+      let age = cur.age || parseInt(prof.age, 10) || 0;
+      if (AGES.indexOf(age) < 0) age = 0;
+      body.innerHTML = `
+        <div class="ab-card ph-me">
+          <div class="ph-me-emoji">🪪</div>
+          <div class="ph-me-t">All about me!</div>
+          <div class="ab-hint">Add your name and age, and your phrases will talk about you.</div>
+          <label class="ph-me-lbl" for="ph-me-name">My name</label>
+          <input id="ph-me-name" class="ph-me-in" type="text" maxlength="24" autocomplete="off" autocapitalize="words" placeholder="Type your name" value="${esc(cur.name || prof.name || '')}">
+          <label class="ph-me-lbl" for="ph-me-ur">My name in Urdu <span>(optional, a grown up can help)</span></label>
+          <input id="ph-me-ur" class="ph-me-in ph-me-ur" type="text" dir="rtl" lang="ur" maxlength="24" autocomplete="off" placeholder="مثلاً: علی" value="${esc(cur.nameUr || '')}">
+          <div class="ph-me-lbl">My age</div>
+          <div class="ph-me-ages">${AGES.map(a => `<button class="ph-me-age${a === age ? ' on' : ''}" data-a="${a}">${a}</button>`).join('')}</div>
+          <div class="fv-msg" id="ph-me-msg"></div>
+          <div class="ab-nav">
+            <button class="ww-ctrl ab-next" id="ph-me-save">✨ Make my phrases</button>
+            <button class="ww-ctrl" id="ph-me-skip">${s.me ? 'Cancel' : 'Later'}</button>
+          </div>
+        </div>`;
+      const msg = body.querySelector('#ph-me-msg');
+      body.querySelectorAll('.ph-me-age').forEach(b => {
+        b.onclick = () => {
+          age = parseInt(b.dataset.a, 10);
+          body.querySelectorAll('.ph-me-age').forEach(x => x.classList.toggle('on', x === b));
+          Audio.stop();
+          Audio.speak(String(age), 'en');
+        };
+      });
+      body.querySelector('#ph-me-skip').onclick = () => { meLater = true; renderCard(false); };
+      body.querySelector('#ph-me-save').onclick = () => {
+        const name = cleanName(body.querySelector('#ph-me-name').value);
+        let nameUr = cleanUrdu(body.querySelector('#ph-me-ur').value);
+        if (!name) { msgBad(msg); msg.textContent = '✏️ Type your name first'; return; }
+        if (!age) { msgBad(msg); msg.textContent = '👆 Tap your age'; return; }
+        if (!nameUr && URDU_CH.test(name)) nameUr = name;
+        s.me = { name, nameUr, age };
+        save();
+        meLater = false;
+        renderTop();
+        pos = Math.max(0, list().findIndex(q => q.id === 'my_name'));
+        renderCard(true);
+      };
+    }
+
     // ---------- List ----------
     function renderList() {
       const L = list();
@@ -368,7 +493,7 @@ export const talkTime = {
         <div class="ab-card ab-done">
           <div class="ab-done-emoji">${'⭐'.repeat(stars) || '💪'}</div>
           <div class="ab-roman">${score} / ${n} first try</div>
-          <div class="ab-hint">${stars >= 2 ? 'Amazing! You talk like a star.' : 'Good try! Learn a few more and play again.'}</div>
+          <div class="ab-hint">${stars >= 2 ? `Amazing${kidName() ? `, ${esc(kidName())}` : ''}! You talk like a star.` : 'Good try! Learn a few more and play again.'}</div>
           <div class="ab-nav">
             <button class="ww-ctrl ab-next" id="ph-again">🔁 Again</button>
             <button class="ww-ctrl" id="ph-menu">🎯 Games</button>
@@ -376,7 +501,7 @@ export const talkTime = {
         </div>`;
       body.querySelector('#ph-again').onclick = again;
       body.querySelector('#ph-menu').onclick = renderPlayMenu;
-      setTimeout(() => { if (alive() && stars >= 2) Audio.speak('Amazing! Well done!', 'en'); }, 600);
+      setTimeout(() => { if (alive() && stars >= 2) Audio.speak(kidName() ? `Amazing, ${kidName()}! Well done!` : 'Amazing! Well done!', 'en'); }, 600);
     }
 
     function msgOk(msg) { msg.className = 'fv-msg good'; setTimeout(() => { try { msg.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {} }, 50); }
@@ -430,7 +555,7 @@ export const talkTime = {
               b.classList.add('right');
               body.querySelectorAll('.ph-mopt').forEach(o => { o.disabled = true; });
               Audio.correct();
-              const pr = pick(PRAISE);
+              const pr = cheer();
               msgOk(msg);
               msg.innerHTML = `<div>🎉 ${esc(pr)}</div>
                 <div class="ph-line ph-en ph-sm" id="ph-r-en">${spans(ans.en)}</div>
@@ -511,7 +636,7 @@ export const talkTime = {
           ansEl.classList.add('done');
           ansEl.innerHTML = spans(ans.en);
           ansEl.classList.add('ph-line', 'ph-en');
-          const pr = pick(PRAISE);
+          const pr = cheer();
           msgOk(msg);
           msg.innerHTML = `<div>🎉 ${esc(pr)}${missed ? '' : ' First try!'}</div>
             <button class="ww-ctrl ab-next" id="ph-next-q">${qi + 1 < order.length ? 'Next ▶' : 'Finish ✓'}</button>`;
