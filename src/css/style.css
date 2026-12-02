@@ -2783,7 +2783,23 @@ body::before {
   font-size: 18px; font-weight: 700; color: var(--ink); background: #fff; }
 .ph-me-in:focus { outline: none; border-color: #00ACC1; box-shadow: 0 0 0 3px #00ACC133; }
 .ph-me-in.ph-me-ur { font-family: 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', serif; font-size: 18px; line-height: 2; padding: 4px 12px; }
-.ph-me-ages { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1fr; gap: 6px; }
+.ph-me-grid { display: grid; gap: 6px; }
+.ph-me-grid.g3 { grid-template-columns: 1fr 1fr 1fr; }
+.ph-me-grid.g4 { grid-template-columns: 1fr 1fr 1fr 1fr; }
+.ph-me-grid.g5 { grid-template-columns: 1fr 1fr 1fr 1fr 1fr; }
+.ph-me-grid.g6 { grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr; }
+.ph-me-sec { font-size: 17px; font-weight: 800; color: #00838F; margin-top: 10px; padding-top: 10px; border-top: 2px dashed #B2EBF2; }
+.ph-me-sec span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.ph-me-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ph-me-pair .ph-me-lbl { display: flex; flex-direction: column; gap: 4px; }
+.ph-me-sel { padding: 8px 10px; font-size: 17px; -webkit-appearance: none; appearance: none; text-align: center; }
+.ph-me-mon { font-size: 15px; }
+.ph-me-col, .ph-me-fr { border: 2px solid var(--line); background: #fff; border-radius: 12px; padding: 6px 2px; font: inherit; font-size: 12px; font-weight: 800;
+  color: var(--ink); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.ph-me-fr { font-size: 13px; }
+.ph-me-sw { width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(0, 0, 0, .15); }
+.ph-me-fr img { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; }
+.ph-me-col.on, .ph-me-fr.on { border-color: #00ACC1; background: linear-gradient(135deg, #FFF9C4, #FFE066); }
 .ph-me-age { border: 2px solid var(--line); background: #fff; border-radius: 12px; padding: 9px 0; font: inherit; font-size: 18px; font-weight: 800;
   color: var(--ink); cursor: pointer; }
 .ph-me-age.on { border-color: #00ACC1; background: linear-gradient(135deg, #FFF9C4, #FFE066); }

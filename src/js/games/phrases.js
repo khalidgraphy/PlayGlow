@@ -11,9 +11,13 @@
 // phone sends them; otherwise an estimate from word length and voice speed.
 // Progress per profile in `playglow:phr:<pid>` {seen[], match, build, me};
 // settings (slow) in `playglow:phr:settings`.
-// About me starts with a "my name and age" card. Once filled in, the group
-// opens with the kid's own phrases ("Hello! My name is Ali.", their real age)
-// and praise uses their name. `me` = {name, nameUr (optional), age}.
+// About me starts with an "All about me" card: name and age, plus optional
+// birthday (month, day, year), birthplace, father's name, brothers, sisters, favourite
+// colour (12) and fruit (12). Once filled in, the group opens with the kid's
+// own phrases and praise uses their name. `me` = {name, nameUr, age, bmonth,
+// bday, byear, place, placeUr, dad, dadUr, bro, sis, colour, fruit}.
+// Before that, About me shows an example kid (EXAMPLE_ME: Meeran, born
+// October 2020 in Quetta) in place of the sample age and birthday lines.
 
 import { Audio } from '../audio.js';
 import { Storage } from '../storage.js';
@@ -45,18 +49,113 @@ const AGE_W = {
 };
 const URDU_CH = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
 
-// The kid's own phrases. Urdu and Arabic lines use the Urdu spelling of the
-// name when given, else the typed name. 'my_age' stands in for the sample
-// "I am five years old." (me0) and counts as it for progress.
-function personal(me) {
-  const n = me.name, u = me.nameUr || me.name, h = me.nameUr ? toDevanagari(me.nameUr) : me.name;
+// Small numbers for brothers and sisters: [English, Urdu, Roman, Devanagari]
+const NUM_W = {
+  1: ['one', 'ایک', 'aik', 'एक'], 2: ['two', 'دو', 'do', 'दो'], 3: ['three', 'تین', 'teen', 'तीन'],
+  4: ['four', 'چار', 'chaar', 'चार'], 5: ['five', 'پانچ', 'paanch', 'पाँच'],
+};
+const SIBS = [0, 1, 2, 3, 4, 5];
+const BRO_AR = { 0: 'ليس لي إخوة.', 1: 'لي أخ واحد.', 2: 'لي أخوان.', 3: 'لي ثلاثة إخوة.', 4: 'لي أربعة إخوة.', 5: 'لي خمسة إخوة.' };
+const SIS_AR = { 0: 'ليس لي أخوات.', 1: 'لي أخت واحدة.', 2: 'لي أختان.', 3: 'لي ثلاث أخوات.', 4: 'لي أربع أخوات.', 5: 'لي خمس أخوات.' };
+// Colours: [key, English, Urdu, Roman, Devanagari, Arabic, swatch]
+const COLOURS = [
+  ['red', 'red', 'لال', 'laal', 'लाल', 'الأحمر', '#E53935'],
+  ['blue', 'blue', 'نیلا', 'neela', 'नीला', 'الأزرق', '#1E88E5'],
+  ['green', 'green', 'ہرا', 'hara', 'हरा', 'الأخضر', '#43A047'],
+  ['yellow', 'yellow', 'پیلا', 'peela', 'पीला', 'الأصفر', '#FDD835'],
+  ['orange', 'orange', 'نارنجی', 'naranji', 'नारंजी', 'البرتقالي', '#FB8C00'],
+  ['pink', 'pink', 'گلابی', 'gulabi', 'गुलाबी', 'الوردي', '#EC407A'],
+  ['purple', 'purple', 'جامنی', 'jamni', 'जामनी', 'البنفسجي', '#8E24AA'],
+  ['brown', 'brown', 'بھورا', 'bhoora', 'भूरा', 'البني', '#795548'],
+  ['black', 'black', 'کالا', 'kaala', 'काला', 'الأسود', '#212121'],
+  ['white', 'white', 'سفید', 'safaid', 'सफ़ेद', 'الأبيض', '#FFFFFF'],
+  ['grey', 'grey', 'سلیٹی', 'saleti', 'सलेटी', 'الرمادي', '#9E9E9E'],
+  ['gold', 'gold', 'سنہرا', 'sunehra', 'सुनहरा', 'الذهبي', '#D4A017'],
+];
+// Fruits (photos from Fruits & Vegetables, /fv/<key>.jpg): [key, English, Urdu, Roman, Devanagari, Arabic]
+const FRUITS = [
+  ['mango', 'mango', 'آم', 'aam', 'आम', 'المانجو'],
+  ['apple', 'apple', 'سیب', 'saib', 'सेब', 'التفاح'],
+  ['banana', 'banana', 'کیلا', 'kela', 'केला', 'الموز'],
+  ['orange', 'orange', 'مالٹا', 'malta', 'माल्टा', 'البرتقال'],
+  ['grapes', 'grapes', 'انگور', 'angoor', 'अंगूर', 'العنب'],
+  ['watermelon', 'watermelon', 'تربوز', 'tarbooz', 'तरबूज़', 'البطيخ'],
+  ['dates', 'dates', 'کھجور', 'khajoor', 'खजूर', 'التمر'],
+  ['strawberry', 'strawberry', 'اسٹرابیری', 'strawberry', 'स्ट्रॉबेरी', 'الفراولة'],
+  ['pomegranate', 'pomegranate', 'انار', 'anaar', 'अनार', 'الرمان'],
+  ['guava', 'guava', 'امرود', 'amrood', 'अमरूद', 'الجوافة'],
+  ['pineapple', 'pineapple', 'انناس', 'ananas', 'अनन्नास', 'الأناناس'],
+  ['cherry', 'cherries', 'چیری', 'cherry', 'चेरी', 'الكرز'],
+];
+// Months: [English, Urdu, Devanagari, Arabic (UAE use)]
+const MONTHS = [
+  ['January', 'جنوری', 'जनवरी', 'يناير'], ['February', 'فروری', 'फ़रवरी', 'فبراير'], ['March', 'مارچ', 'मार्च', 'مارس'],
+  ['April', 'اپریل', 'अप्रैल', 'أبريل'], ['May', 'مئی', 'मई', 'مايو'], ['June', 'جون', 'जून', 'يونيو'],
+  ['July', 'جولائی', 'जुलाई', 'يوليو'], ['August', 'اگست', 'अगस्त', 'أغسطس'], ['September', 'ستمبر', 'सितंबर', 'سبتمبر'],
+  ['October', 'اکتوبر', 'अक्तूबर', 'أكتوبر'], ['November', 'نومبر', 'नवंबर', 'نوفمبر'], ['December', 'دسمبر', 'दिसंबर', 'ديسمبر'],
+];
+// Common birthplaces with ready spellings: [English, Urdu, Devanagari, Arabic]
+const CITIES = [
+  ['Quetta', 'کوئٹہ', 'क्वेटा', 'كويتا'], ['Karachi', 'کراچی', 'कराची', 'كراتشي'], ['Lahore', 'لاہور', 'लाहौर', 'لاهور'],
+  ['Islamabad', 'اسلام آباد', 'इस्लामाबाद', 'إسلام آباد'], ['Rawalpindi', 'راولپنڈی', 'रावलपिंडी', 'راولبندي'],
+  ['Peshawar', 'پشاور', 'पेशावर', 'بيشاور'], ['Multan', 'ملتان', 'मुलतान', 'ملتان'], ['Faisalabad', 'فیصل آباد', 'फ़ैसलाबाद', 'فيصل آباد'],
+  ['Hyderabad', 'حیدرآباد', 'हैदराबाद', 'حيدر آباد'], ['Sialkot', 'سیالکوٹ', 'सियालकोट', 'سيالكوت'],
+  ['Dubai', 'دبئی', 'दुबई', 'دبي'], ['Abu Dhabi', 'ابوظہبی', 'अबू धाबी', 'أبوظبي'], ['Sharjah', 'شارجہ', 'शारजाह', 'الشارقة'],
+  ['Ajman', 'عجمان', 'अजमान', 'عجمان'], ['Al Ain', 'العین', 'अल ऐन', 'العين'], ['Ras Al Khaimah', 'راس الخیمہ', 'रास अल ख़ैमा', 'رأس الخيمة'],
+  ['Fujairah', 'فجیرہ', 'फ़ुजैरा', 'الفجيرة'], ['Umm Al Quwain', 'ام القیوین', 'उम्म अल क़ुवैन', 'أم القيوين'],
+];
+// Example shown in About me until the kid fills in their own card.
+const EXAMPLE_ME = { name: 'Meeran', nameUr: 'میران', bmonth: 10, byear: 2020, place: 'Quetta' };
+function ageFrom(y, m) {
+  const now = new Date();
+  return now.getFullYear() - y - (now.getMonth() + 1 < m ? 1 : 0);
+}
+const findKey = (arr, k) => arr.find(x => x[0] === k);
+// Urdu-only letters to their Arabic forms, for names on the Arabic line (میران -> ميران).
+const arName = t => String(t).replace(/[\u06CC\u06D2]/g, '\u064A').replace(/[\u06C1\u06C2\u06BE]/g, '\u0647').replace(/\u06A9/g, '\u0643');
+const isNum = v => typeof v === 'number' && !isNaN(v);
+
+// The kid's own phrases. Urdu and Arabic lines use the Urdu spelling of a
+// name when given, else the typed name. `base` = the sample phrase this one
+// stands in for (hidden from the list, and it counts as that one for progress).
+function personal(me, example) {
+  const L = (en, ur, ro, hi, ar, id, base) => ({ id, base, cat: 'me', mine: !example, ex: !!example, en, ur, ro, hi, ar });
+  const n = me.name, u = me.nameUr || me.name, h = me.nameUr ? toDevanagari(me.nameUr) : me.name, ua = arName(u);
+  const out = [L(`Hello! My name is ${n}.`, `ہیلو! میرا نام ${u} ہے۔`, `Hello! Mera naam ${n} hai.`, `हैलो! मेरा नाम ${h} है.`, `مرحبا! اسمي ${ua}.`, 'my_name')];
   const a = AGE_W[me.age];
-  const out = [{ id: 'my_name', cat: 'me', mine: true, en: `Hello! My name is ${n}.`, ur: `ہیلو! میرا نام ${u} ہے۔`,
-    ro: `Hello! Mera naam ${n} hai.`, hi: `हैलो! मेरा नाम ${h} है.`, ar: `مرحبا! اسمي ${u}.` }];
-  if (a) out.push({ id: 'my_age', base: 'me0', cat: 'me', mine: true, en: `I am ${a[0]} years old.`, ur: `میری عمر ${a[1]} سال ہے۔`,
-    ro: `Meri umar ${a[2]} saal hai.`, hi: `मेरी उम्र ${a[3]} साल है.`, ar: `عمري ${a[4]}.` });
-  out.push({ id: 'my_meet', cat: 'me', mine: true, en: `I am ${n}. Nice to meet you!`, ur: `میں ${u} ہوں۔ آپ سے مل کر خوشی ہوئی!`,
-    ro: `Main ${n} hoon. Aap se mil kar khushi hui!`, hi: `मैं ${h} हूँ. आप से मिल कर ख़ुशी हुई!`, ar: `أنا ${u}. تشرفت بمعرفتك!` });
+  if (a) out.push(L(`I am ${a[0]} years old.`, `میری عمر ${a[1]} سال ہے۔`, `Meri umar ${a[2]} saal hai.`, `मेरी उम्र ${a[3]} साल है.`, `عمري ${a[4]}.`, 'my_age', 'me0'));
+  out.push(L(`I am ${n}. Nice to meet you!`, `میں ${u} ہوں۔ آپ سے مل کر خوشی ہوئی!`, `Main ${n} hoon. Aap se mil kar khushi hui!`, `मैं ${h} हूँ. आप से मिल कर ख़ुशी हुई!`, `أنا ${ua}. تشرفت بمعرفتك!`, 'my_meet'));
+  const mo = MONTHS[me.bmonth - 1];
+  if (mo) {
+    if (me.bday) out.push(L(`My birthday is on ${me.bday} ${mo[0]}.`, `میری سالگرہ ${me.bday} ${mo[1]} کو ہے۔`, `Meri saalgirah ${me.bday} ${mo[0]} ko hai.`, `मेरी सालगिरह ${me.bday} ${mo[2]} को है.`, `عيد ميلادي في ${me.bday} ${mo[3]}.`, 'my_bday', 'me14'));
+    else out.push(L(`My birthday is in ${mo[0]}.`, `میری سالگرہ ${mo[1]} میں ہے۔`, `Meri saalgirah ${mo[0]} mein hai.`, `मेरी सालगिरह ${mo[2]} में है.`, `عيد ميلادي في شهر ${mo[3]}.`, 'my_bday', 'me14'));
+  }
+  if (me.byear) out.push(L(`I was born in ${me.byear}.`, `میری پیدائش ${me.byear} میں ہوئی۔`, `Meri paidaish ${me.byear} mein hui.`, `मेरी पैदाइश ${me.byear} में हुई.`, `ولدت عام ${me.byear}.`, 'my_year'));
+  if (me.place) {
+    const c = CITIES.find(x => x[0].toLowerCase() === me.place.toLowerCase());
+    const pu = c ? c[1] : (me.placeUr || me.place), ph = c ? c[2] : (me.placeUr ? toDevanagari(me.placeUr) : me.place), pa = c ? c[3] : arName(pu);
+    out.push(L(`I was born in ${me.place}.`, `میری پیدائش ${pu} میں ہوئی۔`, `Meri paidaish ${me.place} mein hui.`, `मेरी पैदाइश ${ph} में हुई.`, `ولدت في ${pa}.`, 'my_place'));
+  }
+  if (me.dad) {
+    const du = me.dadUr || me.dad, dh = me.dadUr ? toDevanagari(me.dadUr) : me.dad;
+    out.push(L(`My father's name is ${me.dad}.`, `میرے ابو کا نام ${du} ہے۔`, `Mere Abbu ka naam ${me.dad} hai.`, `मेरे अब्बू का नाम ${dh} है.`, `اسم أبي ${arName(du)}.`, 'my_dad'));
+  }
+  if (isNum(me.bro)) {
+    const b = me.bro, w = NUM_W[b];
+    if (b === 0) out.push(L('I have no brothers.', 'میرا کوئی بھائی نہیں ہے۔', 'Mera koi bhai nahin hai.', 'मेरा कोई भाई नहीं है.', BRO_AR[0], 'my_bro', 'me4'));
+    else if (b === 1) out.push(L('I have one brother.', 'میرا ایک بھائی ہے۔', 'Mera aik bhai hai.', 'मेरा एक भाई है.', BRO_AR[1], 'my_bro', 'me4'));
+    else out.push(L(`I have ${w[0]} brothers.`, `میرے ${w[1]} بھائی ہیں۔`, `Mere ${w[2]} bhai hain.`, `मेरे ${w[3]} भाई हैं.`, BRO_AR[b], 'my_bro', 'me4'));
+  }
+  if (isNum(me.sis)) {
+    const c = me.sis, w = NUM_W[c];
+    if (c === 0) out.push(L('I have no sisters.', 'میری کوئی بہن نہیں ہے۔', 'Meri koi behan nahin hai.', 'मेरी कोई बहन नहीं है.', SIS_AR[0], 'my_sis', 'me5'));
+    else if (c === 1) out.push(L('I have one sister.', 'میری ایک بہن ہے۔', 'Meri aik behan hai.', 'मेरी एक बहन है.', SIS_AR[1], 'my_sis', 'me5'));
+    else out.push(L(`I have ${w[0]} sisters.`, `میری ${w[1]} بہنیں ہیں۔`, `Meri ${w[2]} behnein hain.`, `मेरी ${w[3]} बहनें हैं.`, SIS_AR[c], 'my_sis', 'me5'));
+  }
+  const col = findKey(COLOURS, me.colour);
+  if (col) out.push(L(`My favourite colour is ${col[1]}.`, `میرا پسندیدہ رنگ ${col[2]} ہے۔`, `Mera pasandeeda rang ${col[3]} hai.`, `मेरा पसंदीदा रंग ${col[4]} है.`, `لوني المفضل هو ${col[5]}.`, 'my_colour', 'me6'));
+  const fr = findKey(FRUITS, me.fruit);
+  if (fr) out.push(L(`My favourite fruit is ${fr[1]}.`, `میرا پسندیدہ پھل ${fr[2]} ہے۔`, `Mera pasandeeda phal ${fr[3]} hai.`, `मेरा पसंदीदा फल ${fr[4]} है.`, `فاكهتي المفضلة هي ${fr[5]}.`, 'my_fruit', 'me7'));
   return out;
 }
 function cleanName(v) {
@@ -149,8 +248,8 @@ export const talkTime = {
     const alive = () => document.body.contains(root);
     function list() {
       const base = ALL.filter(p => cat === 'all' || p.cat === cat);
-      if (!s.me || (cat !== 'all' && cat !== 'me')) return base;
-      const mine = personal(s.me);
+      if (cat !== 'all' && cat !== 'me') return base;
+      const mine = s.me ? personal(s.me) : personal(Object.assign({ age: ageFrom(EXAMPLE_ME.byear, EXAMPLE_ME.bmonth) }, EXAMPLE_ME), true);
       const out = base.filter(p => !mine.some(m => m.base === p.id));
       let at = -1;
       for (let k = 0; k < out.length; k++) if (out[k].cat === 'me') { at = k; break; }
@@ -307,12 +406,12 @@ export const talkTime = {
       if (pos >= L.length) pos = 0;
       const p = L[pos];
       const c = CAT[p.cat];
-      const strip = (cat === 'me' || p.mine) ? `<div class="ph-me-strip">${s.me
+      const strip = (cat === 'me' || p.mine || p.ex) ? `<div class="ph-me-strip">${s.me
         ? `<span>🪪 <b>${esc(s.me.name)}</b>${s.me.age ? ` · ${s.me.age} years` : ''}</span><button class="fv-chip" id="ph-me-edit">✏️ Change</button>`
-        : '<button class="fv-chip" id="ph-me-edit">🪪 Add my name and age</button>'}</div>` : '';
+        : `<span>🌟 Example: <b>${EXAMPLE_ME.name}</b></span><button class="fv-chip" id="ph-me-edit">🪪 Make it about me</button>`}</div>` : '';
       body.innerHTML = `${strip}
         <div class="ab-card ph-card${seen(p) ? ' learned' : ''}${p.mine ? ' mine' : ''}">
-          <div class="ab-count">${c.emoji} ${esc(c.label)} · ${pos + 1} / ${L.length}${p.mine ? ' · 🌟 About you' : ''}${seen(p) ? ' · ✓' : ''}</div>
+          <div class="ab-count">${c.emoji} ${esc(c.label)} · ${pos + 1} / ${L.length}${p.mine ? ' · 🌟 About you' : p.ex ? ` · 🌟 ${EXAMPLE_ME.name}` : ''}${seen(p) ? ' · ✓' : ''}</div>
           <div class="ph-block ph-en-b">
             <div class="ph-lbl">English</div>
             <div class="ph-line ph-en" id="ph-en" lang="en">${spans(p.en)}</div>
@@ -395,23 +494,71 @@ export const talkTime = {
       else if (speak) readEn();
     }
 
-    // ---------- My name and age (start of About me) ----------
+    // ---------- All about me (start of About me) ----------
+    // Name and age are needed; everything else is optional (tap again to clear).
     function renderMeForm() {
+      halt();
       const prof = Storage.getActiveProfile() || {};
       const cur = s.me || {};
-      let age = cur.age || parseInt(prof.age, 10) || 0;
-      if (AGES.indexOf(age) < 0) age = 0;
+      const f = {
+        age: cur.age || parseInt(prof.age, 10) || 0,
+        bro: isNum(cur.bro) ? cur.bro : null, sis: isNum(cur.sis) ? cur.sis : null,
+        colour: cur.colour || '', fruit: cur.fruit || '', bmonth: cur.bmonth || 0,
+      };
+      if (AGES.indexOf(f.age) < 0) f.age = 0;
+      const yNow = new Date().getFullYear();
+      const years = [];
+      for (let y = yNow - 2; y >= yNow - 14; y--) years.push(y);
+      const days = [];
+      for (let d = 1; d <= 31; d++) days.push(d);
+      const chipRow = (cls, field, vals, label) => vals.map(v => `<button class="${cls}${f[field] === v ? ' on' : ''}" data-f="${field}" data-v="${v}">${label ? label(v) : v}</button>`).join('');
       body.innerHTML = `
         <div class="ab-card ph-me">
           <div class="ph-me-emoji">🪪</div>
           <div class="ph-me-t">All about me!</div>
-          <div class="ab-hint">Add your name and age, and your phrases will talk about you.</div>
+          <div class="ab-hint">Tell us about you, and your phrases will talk about you.</div>
+
+          <div class="ph-me-sec">🙂 Me</div>
           <label class="ph-me-lbl" for="ph-me-name">My name</label>
           <input id="ph-me-name" class="ph-me-in" type="text" maxlength="24" autocomplete="off" autocapitalize="words" placeholder="Type your name" value="${esc(cur.name || prof.name || '')}">
           <label class="ph-me-lbl" for="ph-me-ur">My name in Urdu <span>(optional, a grown up can help)</span></label>
           <input id="ph-me-ur" class="ph-me-in ph-me-ur" type="text" dir="rtl" lang="ur" maxlength="24" autocomplete="off" placeholder="مثلاً: علی" value="${esc(cur.nameUr || '')}">
           <div class="ph-me-lbl">My age</div>
-          <div class="ph-me-ages">${AGES.map(a => `<button class="ph-me-age${a === age ? ' on' : ''}" data-a="${a}">${a}</button>`).join('')}</div>
+          <div class="ph-me-grid g5">${chipRow('ph-me-age', 'age', AGES)}</div>
+
+          <div class="ph-me-sec">🎂 My birthday <span>(optional)</span></div>
+          <div class="ph-me-lbl">Month</div>
+          <div class="ph-me-grid g4">${MONTHS.map((m, i) => `<button class="ph-me-age ph-me-mon${f.bmonth === i + 1 ? ' on' : ''}" data-f="bmonth" data-v="${i + 1}">${m[0].slice(0, 3)}</button>`).join('')}</div>
+          <div class="ph-me-pair">
+            <label class="ph-me-lbl">Day
+              <select id="ph-me-day" class="ph-me-in ph-me-sel"><option value="">-</option>${days.map(d => `<option value="${d}"${cur.bday === d ? ' selected' : ''}>${d}</option>`).join('')}</select>
+            </label>
+            <label class="ph-me-lbl">Year
+              <select id="ph-me-year" class="ph-me-in ph-me-sel"><option value="">-</option>${years.map(y => `<option value="${y}"${cur.byear === y ? ' selected' : ''}>${y}</option>`).join('')}</select>
+            </label>
+          </div>
+
+          <label class="ph-me-lbl" for="ph-me-place">Where I was born</label>
+          <input id="ph-me-place" class="ph-me-in" type="text" maxlength="24" autocomplete="off" autocapitalize="words" placeholder="City, like Karachi or Dubai" value="${esc(cur.place || '')}">
+          <label class="ph-me-lbl" for="ph-me-placeur">City in Urdu <span>(optional, Pakistan and UAE cities are spelled for you)</span></label>
+          <input id="ph-me-placeur" class="ph-me-in ph-me-ur" type="text" dir="rtl" lang="ur" maxlength="24" autocomplete="off" placeholder="مثلاً: کوئٹہ" value="${esc(cur.placeUr || '')}">
+
+          <div class="ph-me-sec">👨‍👩‍👧 My family <span>(optional)</span></div>
+          <label class="ph-me-lbl" for="ph-me-dad">My father's name</label>
+          <input id="ph-me-dad" class="ph-me-in" type="text" maxlength="24" autocomplete="off" autocapitalize="words" placeholder="Abbu's name" value="${esc(cur.dad || '')}">
+          <label class="ph-me-lbl" for="ph-me-dadur">Father's name in Urdu <span>(optional)</span></label>
+          <input id="ph-me-dadur" class="ph-me-in ph-me-ur" type="text" dir="rtl" lang="ur" maxlength="24" autocomplete="off" placeholder="مثلاً: عمران" value="${esc(cur.dadUr || '')}">
+          <div class="ph-me-lbl">Brothers</div>
+          <div class="ph-me-grid g6">${chipRow('ph-me-age', 'bro', SIBS)}</div>
+          <div class="ph-me-lbl">Sisters</div>
+          <div class="ph-me-grid g6">${chipRow('ph-me-age', 'sis', SIBS)}</div>
+
+          <div class="ph-me-sec">⭐ My favourites <span>(optional)</span></div>
+          <div class="ph-me-lbl">Favourite colour</div>
+          <div class="ph-me-grid g4">${COLOURS.map(c => `<button class="ph-me-col${f.colour === c[0] ? ' on' : ''}" data-f="colour" data-v="${c[0]}" data-say="${c[1]}"><span class="ph-me-sw" style="background:${c[6]}"></span>${c[1]}</button>`).join('')}</div>
+          <div class="ph-me-lbl">Favourite fruit</div>
+          <div class="ph-me-grid g3">${FRUITS.map(x => `<button class="ph-me-fr${f.fruit === x[0] ? ' on' : ''}" data-f="fruit" data-v="${x[0]}" data-say="${x[1]}"><img src="/fv/${x[0]}.jpg" alt="" loading="lazy">${x[1]}</button>`).join('')}</div>
+
           <div class="fv-msg" id="ph-me-msg"></div>
           <div class="ab-nav">
             <button class="ww-ctrl ab-next" id="ph-me-save">✨ Make my phrases</button>
@@ -419,22 +566,42 @@ export const talkTime = {
           </div>
         </div>`;
       const msg = body.querySelector('#ph-me-msg');
-      body.querySelectorAll('.ph-me-age').forEach(b => {
+      body.querySelectorAll('[data-f]').forEach(b => {
         b.onclick = () => {
-          age = parseInt(b.dataset.a, 10);
-          body.querySelectorAll('.ph-me-age').forEach(x => x.classList.toggle('on', x === b));
-          Audio.stop();
-          Audio.speak(String(age), 'en');
+          const k = b.dataset.f;
+          const v = (k === 'colour' || k === 'fruit') ? b.dataset.v : parseInt(b.dataset.v, 10);
+          const off = k !== 'age' && f[k] === v;     // optional ones clear on a second tap
+          f[k] = off ? (k === 'bro' || k === 'sis' ? null : (k === 'bmonth' ? 0 : '')) : v;
+          body.querySelectorAll(`[data-f="${k}"]`).forEach(x => x.classList.toggle('on', !off && x === b));
+          if (!off) {
+            Audio.stop();
+            Audio.speak(b.dataset.say || (k === 'bmonth' ? MONTHS[v - 1][0] : String(v)), 'en');
+          }
         };
       });
       body.querySelector('#ph-me-skip').onclick = () => { meLater = true; renderCard(false); };
       body.querySelector('#ph-me-save').onclick = () => {
-        const name = cleanName(body.querySelector('#ph-me-name').value);
-        let nameUr = cleanUrdu(body.querySelector('#ph-me-ur').value);
+        const val = id => body.querySelector(id).value;
+        const name = cleanName(val('#ph-me-name'));
+        let nameUr = cleanUrdu(val('#ph-me-ur'));
+        const dad = cleanName(val('#ph-me-dad'));
+        const place = cleanName(val('#ph-me-place'));
+        let placeUr = cleanUrdu(val('#ph-me-placeur'));
+        if (!placeUr && URDU_CH.test(place)) placeUr = place;
+        let dadUr = cleanUrdu(val('#ph-me-dadur'));
         if (!name) { msgBad(msg); msg.textContent = '✏️ Type your name first'; return; }
-        if (!age) { msgBad(msg); msg.textContent = '👆 Tap your age'; return; }
+        if (!f.age) { msgBad(msg); msg.textContent = '👆 Tap your age'; return; }
         if (!nameUr && URDU_CH.test(name)) nameUr = name;
-        s.me = { name, nameUr, age };
+        if (!dadUr && URDU_CH.test(dad)) dadUr = dad;
+        const byear = parseInt(val('#ph-me-year'), 10) || 0;
+        let bday = parseInt(val('#ph-me-day'), 10) || 0;
+        if (bday && f.bmonth) {
+          const max = new Date(byear || 2024, f.bmonth, 0).getDate();   // 2024 = leap year, so 29 Feb is fine
+          if (bday > max) { msgBad(msg); msg.textContent = `📅 ${MONTHS[f.bmonth - 1][0]} has only ${max} days`; return; }
+        }
+        if (bday && !f.bmonth) { msgBad(msg); msg.textContent = '📅 Tap your birthday month too'; return; }
+        s.me = { name, nameUr, age: f.age, bmonth: f.bmonth || 0, bday, byear, place, placeUr: place ? placeUr : '', dad, dadUr: dad ? dadUr : '',
+          bro: f.bro, sis: f.sis, colour: f.colour, fruit: f.fruit };
         save();
         meLater = false;
         renderTop();
