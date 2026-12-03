@@ -40,7 +40,19 @@ function sayable(t) {
 // Speak, and move the teacher's mouth while the voice talks.
 let talkTok = 0, talkTimer = null;
 function setTalking(on) { document.querySelectorAll('.mt-root').forEach(r => r.classList.toggle('talking', !!on)); }
+// iPhone Safari silently drops a speak() that comes right after cancel(), so
+// after a cancel we wait a moment first. quiet() only cancels real speech.
+let quietAt = 0;
 function speak(t, rate) {
+  const wait = 160 - (Date.now() - quietAt);
+  if (wait > 0) {
+    const tok = ++talkTok;
+    setTimeout(() => { if (tok === talkTok) speakNow(t, rate); }, wait);
+    return;
+  }
+  speakNow(t, rate);
+}
+function speakNow(t, rate) {
   const text = sayable(t);
   const tok = ++talkTok;
   clearTimeout(talkTimer);
@@ -51,7 +63,13 @@ function speak(t, rate) {
   // Some phones never send "end": stop the mouth after a generous guess.
   talkTimer = setTimeout(end, 1500 + text.length * (rate && rate < 0.8 ? 140 : 105));
 }
-function quiet() { talkTok += 1; clearTimeout(talkTimer); setTalking(false); Audio.stop(); }
+function quiet() {
+  talkTok += 1;
+  clearTimeout(talkTimer);
+  setTalking(false);
+  const s = typeof window !== 'undefined' ? window.speechSynthesis : null;
+  if (s && (s.speaking || s.pending)) { Audio.stop(); quietAt = Date.now(); }
+}
 
 // ---------- Steps ----------
 const OPS = [
@@ -489,12 +507,13 @@ export const mathSteps = {
             if (!alive() || !document.body.contains(tw)) return;
             const r = bestOf(alts);
             heard.textContent = `🧒 "${r.text}"`;
-            respond(r.intent, h, say, bubble);
+            // Give iPhone a moment to switch from listening back to speaking.
+            setTimeout(() => { if (alive() && document.body.contains(tw)) respond(r.intent, h, say, bubble); }, 300);
           },
           onFail: code => {
             if (!alive() || !document.body.contains(tw)) return;
             heard.hidden = true;
-            say(failLine(code));
+            setTimeout(() => { if (alive() && document.body.contains(tw)) say(failLine(code)); }, 300);
           },
           onDone: () => { activeRec = null; root.classList.remove('listening'); mic.classList.remove('on'); },
         });
@@ -573,7 +592,7 @@ export const mathSteps = {
     const starText = n => (n ? '⭐'.repeat(n) : '✓');
 
     // ----- Home: pick an operation -----
-    function home() {
+    function home(talk) {
       keyHandler = null;
       quiet();
       renderTop();
@@ -604,6 +623,8 @@ export const mathSteps = {
         next: () => opScreen(OPS.find(o => o.steps.some(x => !isDone(x.id))) || OPS[0], true),
         explain: () => say('Pick add, subtract, multiply or divide, and I will teach you step by step. Or ask me a sum, like what is 5 plus 3!'),
       });
+      // Greet out loud when Math Steps opens (not on every Back).
+      if (talk === true) speak(hello);
     }
 
     // ----- One operation: its steps -----
@@ -882,7 +903,10 @@ export const mathSteps = {
       }
     }
 
-    home();
+    // The app unlocks the voice (cancel + silent speak) just before opening an
+    // activity, so the greeting waits a moment like any speech after a cancel.
+    quietAt = Date.now();
+    home(true);
   }
 };
 
