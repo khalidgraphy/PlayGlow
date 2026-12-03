@@ -2913,3 +2913,46 @@ body::before {
 .mt-pad .mt-ok { background: #2BB673; border-color: #2BB673; color: #fff; }
 .mt-unlock { font-size: 15px; font-weight: 700; color: var(--ink); }
 .fv-msg small { display: block; font-size: 13px; color: var(--muted); }
+
+/* ---------- Math Steps: Teacher Sana (talking face + 🎤) ---------- */
+.mt-intro, .mt-hello { background: none; border: 0; padding: 0; font-size: inherit; text-align: left; }
+.mt-tw { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.mt-teach { align-items: center; }
+.mt-face { width: 58px; height: 58px; flex-shrink: 0; display: block; border-radius: 50%; background: #EDE7FF; overflow: hidden; }
+.mt-hello .mt-face { width: 72px; height: 72px; }
+.mt-face svg { display: block; }
+.mt-face .mt-eyes { transform-box: fill-box; transform-origin: center; animation: mtBlink 4.2s infinite; }
+.mt-face .mt-mouth-o { opacity: 0; transform-box: fill-box; transform-origin: center top; }
+.mt-root.talking .mt-face .mt-mouth-c { opacity: 0; }
+.mt-root.talking .mt-face .mt-mouth-o { opacity: 1; animation: mtTalk .42s infinite; }
+.mt-root.talking .mt-face svg { animation: mtNod 1.6s ease-in-out infinite; }
+.mt-root.listening .mt-face { box-shadow: 0 0 0 3px #2BB673; }
+.mt-root.listening .mt-face .mt-eyes { animation: none; transform: translateY(-1.5px); }
+@keyframes mtBlink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes mtTalk { 0% { transform: scaleY(.35); } 30% { transform: scaleY(1); } 55% { transform: scaleY(.55); } 80% { transform: scaleY(.9); } 100% { transform: scaleY(.35); } }
+@keyframes mtNod { 0%, 100% { transform: rotate(0deg); } 30% { transform: rotate(-2deg); } 70% { transform: rotate(2deg); } }
+.mt-teach .mt-bubble { border-radius: 16px 16px 16px 4px; }
+.mt-mic { width: 46px; height: 46px; flex-shrink: 0; border-radius: 50%; border: 3px solid #BDEBD0; background: #fff; font-size: 22px; line-height: 1;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: var(--shadow-btn); padding: 0; }
+.mt-mic:active { transform: scale(.94); }
+.mt-mic.on { background: #2BB673; border-color: #2BB673; animation: mtPulse 1s infinite; }
+@keyframes mtPulse { 0% { box-shadow: 0 0 0 0 rgba(43, 182, 115, .55); } 100% { box-shadow: 0 0 0 14px rgba(43, 182, 115, 0); } }
+.mt-heard { align-self: flex-end; max-width: 85%; background: #E9F8EF; border: 2px solid #BDEBD0; border-radius: 16px 16px 4px 16px; padding: 6px 10px;
+  font-size: 15px; font-weight: 700; color: var(--ink); line-height: 1.35; overflow-wrap: anywhere; }
+.mt-heard[hidden] { display: none !important; }
+.mt-micline { font-size: 13px; font-weight: 700; color: var(--muted); text-align: center; }
+.mt-link { border: 0; background: none; color: var(--brand, #6b3fd4); font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; padding: 0 2px; }
+.mt-tools { grid-template-columns: 1fr 1fr 1.5fr; }
+.mt-tools .ab-listen { font-size: 14px; padding: 10px 4px; white-space: nowrap; }
+.mt-qcard .mt-tw { text-align: left; }
+.mt-gate { position: fixed; inset: 0; background: rgba(20, 16, 40, .55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+.mt-gate-card { background: #fff; border-radius: 20px; padding: 18px 16px; max-width: 380px; width: 100%; color: var(--ink); box-shadow: 0 12px 40px rgba(0, 0, 0, .25); }
+.mt-gate-t { font-size: 18px; font-weight: 800; margin-bottom: 6px; }
+.mt-gate-card p { font-size: 15px; line-height: 1.45; margin: 6px 0; font-weight: 600; }
+.mt-gate-b { display: grid; grid-template-columns: 1.3fr 1fr; gap: 8px; margin-top: 12px; }
+@media (max-width: 380px) {
+  .mt-face { width: 50px; height: 50px; }
+  .mt-hello .mt-face { width: 62px; height: 62px; }
+  .mt-mic { width: 42px; height: 42px; font-size: 20px; }
+  .mt-tools .ab-listen { font-size: 13px; }
+}

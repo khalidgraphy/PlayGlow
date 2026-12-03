@@ -10,8 +10,12 @@
 // Progress per profile in `playglow:math:<profileId>` {done: {stepId: stars}}.
 // Copy rule: no em or en dashes. The minus sign is U+2212, spoken as "minus".
 
+// Teacher Sana (math_teacher.js): talking cartoon face, 🎤 Ask the teacher
+// (browser speech recognition, a grown-up turns it on once), rule-based replies.
+
 import { Audio } from '../audio.js';
 import { Storage } from '../storage.js';
+import { TEACHER_NAME, face, canListen, micOn, setMic, listen, bestOf } from './math_teacher.js';
 
 const QN = 10;
 const MINUS = '−';
@@ -33,7 +37,21 @@ function sayable(t) {
     .replace(/\s*=\s*/g, ' equals ')
     .replace(/<[^>]+>/g, '');
 }
-function speak(t) { Audio.speak(sayable(t), 'en'); }
+// Speak, and move the teacher's mouth while the voice talks.
+let talkTok = 0, talkTimer = null;
+function setTalking(on) { document.querySelectorAll('.mt-root').forEach(r => r.classList.toggle('talking', !!on)); }
+function speak(t, rate) {
+  const text = sayable(t);
+  const tok = ++talkTok;
+  clearTimeout(talkTimer);
+  const end = () => { if (tok === talkTok) { clearTimeout(talkTimer); setTalking(false); } };
+  setTalking(true);
+  const r = Audio.speakTracked(text, 'en', { rate, onStart: () => { if (tok === talkTok) setTalking(true); }, onEnd: end });
+  if (!r) { setTalking(false); return; }
+  // Some phones never send "end": stop the mouth after a generous guess.
+  talkTimer = setTimeout(end, 1500 + text.length * (rate && rate < 0.8 ? 140 : 105));
+}
+function quiet() { talkTok += 1; clearTimeout(talkTimer); setTalking(false); Audio.stop(); }
 
 // ---------- Steps ----------
 const OPS = [
@@ -204,7 +222,8 @@ function teach(p) {
           : { t: `Write ${o} under the ones.`, v: columns(p, { hl: 'o', o }) },
       ];
       const tt = ta + tb + (carry ? 1 : 0);
-      if (!tb) steps.push({ t: `Now the tens. There are no tens to add, so the ${ta} comes straight down.`, v: columns(p, { hl: 't', o: od, t: tt }) });
+      if (!tb && carry) steps.push({ t: `Now the tens. There are no other tens, only the 1 we carried. ${ta} + 1 = ${tt}.`, v: columns(p, { hl: 't', carry: true, o: od, t: tt }) });
+      else if (!tb) steps.push({ t: `Now the tens. There are no tens to add, so the ${ta} comes straight down.`, v: columns(p, { hl: 't', o: od, t: tt }) });
       else if (carry) steps.push({ t: `Now the tens. ${ta} + ${tb} = ${ta + tb}, and the 1 we carried makes ${tt}.`, v: columns(p, { hl: 't', carry: true, o: od, t: tt }) });
       else steps.push({ t: `Now the tens. ${ta} + ${tb} = ${tt}.`, v: columns(p, { hl: 't', o: od, t: tt }) });
       steps.push({ t: `So ${E} = ${ans}. ${done}`, v: columns(p, { carry, o: od, t: tt }) });
@@ -294,6 +313,90 @@ function teach(p) {
   return [{ t: `${E} = ${ans}`, v: eq(p, true) }];
 }
 
+// A small hint: the first move only, never the answer.
+function hint(p) {
+  const { a, b } = p;
+  const ta = Math.floor(a / 10), oa = a % 10, ob = b % 10;
+  const big = Math.max(a, b), small = Math.min(a, b);
+  const H = 'Here is a hint. ';
+  switch (p.step.id) {
+    case 'add1': return `${H}Start with ${big}, and count on ${small} more.`;
+    case 'add2': return `${H}${big} needs ${10 - big} more to make 10. Take ${10 - big} from the ${small}.`;
+    case 'add3': case 'add4': case 'add5':
+      return `${H}Start with the ones: ${oa} + ${ob}. Then add the tens.${oa + ob >= 10 ? ' Remember to carry the ten!' : ''}`;
+    case 'sub1': return `${H}Count the balloons that are not crossed out.`;
+    case 'sub2': return `${H}Jump back to 10 first: ${a} ${MINUS} ${a - 10} = 10. Then take away the rest.`;
+    case 'sub3': case 'sub4': case 'sub5':
+      return oa < ob
+        ? `${H}Start with the ones. ${oa} is smaller than ${ob}, so borrow 1 ten first.`
+        : `${H}Start with the ones: ${oa} ${MINUS} ${ob}. Then do the tens.`;
+    case 'mul1': case 'mul2': case 'mul3': return `${H}Skip count by ${b}, ${a} times.`;
+    case 'mul4': { const T = ta * 10; return `${H}Break ${a} into ${T} and ${oa}. Do ${T} × ${b}, then ${oa} × ${b}, then add them.`; }
+    case 'div1': case 'div2': case 'div3': return `${H}Use your ${b} times table. ${b} × what makes ${a}?`;
+    case 'div4': { const L = b * 10; return `${H}Break ${a} into ${L} and ${a - L}. Share each part by ${b}, then add.`; }
+  }
+  return `${H}Take it one small step at a time.`;
+}
+
+// A sum the child asked out loud: pick the teacher method that fits it.
+// Returns { p, pre } for a walkthrough, or { say } for a short spoken answer.
+function freeProblem(k, a, b) {
+  const op = OPS.find(o => o.k === k);
+  const E = `${a} ${op.sign} ${b}`;
+  const mk = (id, x, y, pre) => {
+    const s = ALL_STEPS.find(z => z.step.id === id);
+    return { p: makeProblem(s.op, s.step, [x, y]), pre };
+  };
+  const swap = (x, y) => ({ t: `Teacher's tip: ${E} is the same as ${x} ${op.sign} ${y}. Let's do ${x} ${op.sign} ${y}, it is easier!`, v: `<div class="mt-count">${E} = ${x} ${op.sign} ${y}</div>` });
+  const big = ans => `${E} = ${ans}. Wow, that is a big one! Here we practise numbers up to 100.`;
+  if (k === 'add') {
+    const ans = a + b;
+    if (!a || !b) return { say: `Adding 0 keeps the number the same. ${E} = ${ans}.` };
+    if (ans >= 100) return { say: big(ans) };
+    const x = Math.max(a, b), y = Math.min(a, b);
+    if (x <= 9) return mk(ans <= 10 ? 'add1' : 'add2', a, b);
+    return mk('add5', x, y, x !== a ? swap(x, y) : null);
+  }
+  if (k === 'sub') {
+    const ans = a - b;
+    if (b > a) return { say: `We can't take ${b} away from ${a}, because ${b} is bigger than ${a}. Try ${b} ${MINUS} ${a} instead!` };
+    if (!b) return { say: `Taking away 0 leaves the same number. ${E} = ${a}.` };
+    if (a === b) return { say: `When we take away everything, nothing is left. ${E} = 0.` };
+    if (a >= 100) return { say: big(ans) };
+    if (a <= 10) return mk('sub1', a, b);
+    if (a <= 18 && b <= 9 && ans < 10) return mk('sub2', a, b);
+    return mk('sub5', a, b);
+  }
+  if (k === 'mul') {
+    const ans = a * b;
+    if (!a || !b) return { say: `Anything times 0 is 0. ${E} = 0.` };
+    if (a === 1 || b === 1) return { say: `Anything times 1 stays the same. ${E} = ${ans}.` };
+    if (a <= 10 && b <= 10) return mk('mul1', a, b);
+    const x = Math.max(a, b), y = Math.min(a, b);
+    if (y <= 9 && ans < 100) {
+      if (x % 10 === 0) return { say: `${E}. First do ${x / 10} × ${y} = ${(x / 10) * y}, then put a 0 after it. So ${E} = ${ans}.` };
+      return mk('mul4', x, y, x !== a ? swap(x, y) : null);
+    }
+    return { say: big(ans) };
+  }
+  // divide
+  if (!b) return { say: 'We can\'t share among 0 friends! Dividing by 0 does not work.' };
+  if (!a) return { say: `0 shared by anyone is still 0. ${E} = 0.` };
+  const q = Math.floor(a / b), r = a % b;
+  if (r) return { say: `${a} can't be shared equally ${b === 2 ? 'between' : 'among'} ${b} friends. Each friend gets ${q}, and ${r} ${r === 1 ? 'is' : 'are'} left over.` };
+  if (b === 1) return { say: `Sharing with just 1 friend: they get all ${a}. ${E} = ${a}.` };
+  if (b <= 10 && q <= 10) return mk('div1', a, b);
+  if (b <= 9 && q >= 11 && q <= 19 && a < 100) return mk('div4', a, b);
+  return { say: `${E} = ${q}, because ${b} × ${q} = ${a}.` };
+}
+
+const CONCEPTS = {
+  carry: 'When the ones add up to 10 or more, we make a new ten. We write the ones, and carry the 1 ten over to the tens. Like 7 + 5 = 12: write 2, and carry 1.',
+  borrow: 'When the top ones are too small to take away from, we borrow 1 ten from the tens. That ten becomes 10 more ones. Then we can take away.',
+  tens: 'A number like 34 has 3 tens and 4 ones. Tens are bundles of ten. Ones are the single ones left over.',
+  skip: 'Skip counting means counting in jumps. Skip count by 2: 2, 4, 6, 8, 10. Skip count by 5: 5, 10, 15, 20.',
+};
+
 // Picture shown with a practice question (small numbers only).
 function questionPicture(p) {
   const id = p.step.id;
@@ -345,6 +448,118 @@ export const mathSteps = {
     }
     document.addEventListener('keydown', onKey);
 
+    // ----- Teacher Sana: face, speech bubble, 🎤 -----
+    function teacherRow(text) {
+      return `<div class="mt-tw">
+        <div class="mt-teach">
+          ${face()}
+          <span class="mt-bubble">${esc(text)}</span>
+          ${canListen() ? '<button class="mt-mic" aria-label="Talk to the teacher">🎤</button>' : ''}
+        </div>
+        <div class="mt-heard" hidden></div>
+      </div>`;
+    }
+    let activeRec = null;
+    function failLine(code) {
+      if (code === 'not-allowed' || code === 'service-not-allowed') return 'I can\'t hear you yet. A grown-up can allow the microphone for PlayGlow in the browser settings.';
+      if (code === 'network') return 'I need the internet to listen. You can use the buttons too.';
+      if (code === 'audio-capture') return 'I can\'t find a microphone on this phone. You can use the buttons too.';
+      if (code === 'no-speech' || code === 'aborted') return 'I didn\'t hear anything. Tap the microphone and talk to me!';
+      return 'Sorry, I didn\'t catch that. Tap the microphone and try again.';
+    }
+    // tw: a .mt-tw element. h: what this screen does with each kind of request.
+    // Returns say(text, rate): show text in this bubble and speak it.
+    function bindTalk(tw, h) {
+      const bubble = tw.querySelector('.mt-bubble');
+      const heard = tw.querySelector('.mt-heard');
+      const mic = tw.querySelector('.mt-mic');
+      const say = (t, rate) => { bubble.textContent = t; speak(t, rate); };
+      if (!mic) return say;
+      mic.onclick = () => {
+        if (activeRec) { activeRec.stop(); return; }
+        if (!micOn()) { gate(() => mic.click()); return; }
+        quiet();
+        root.classList.add('listening');
+        mic.classList.add('on');
+        heard.hidden = false;
+        heard.textContent = '👂 I am listening...';
+        activeRec = listen({
+          onInterim: t => { heard.textContent = `🧒 ${t}`; },
+          onHeard: alts => {
+            if (!alive() || !document.body.contains(tw)) return;
+            const r = bestOf(alts);
+            heard.textContent = `🧒 "${r.text}"`;
+            respond(r.intent, h, say, bubble);
+          },
+          onFail: code => {
+            if (!alive() || !document.body.contains(tw)) return;
+            heard.hidden = true;
+            say(failLine(code));
+          },
+          onDone: () => { activeRec = null; root.classList.remove('listening'); mic.classList.remove('on'); },
+        });
+      };
+      return say;
+    }
+    function respond(it, h, say, bubble) {
+      const name = kid();
+      if (it.kind === 'math') {
+        if (h.math && h.math(it)) return;
+        const r = freeProblem(it.k, it.a, it.b);
+        if (r.say) return say(r.say);
+        if (h.showFree) return h.showFree(r);
+        return askScreen(r, h.ret || home);
+      }
+      if (h[it.kind]) return h[it.kind](it);
+      switch (it.kind) {
+        case 'repeat': return say(bubble.textContent);
+        case 'meaning': return say(OPS.find(o => o.k === it.k).intro);
+        case 'pick': return say(OPS.find(o => o.k === it.k).intro);
+        case 'concept': return say(CONCEPTS[it.c]);
+        case 'greet': return say(`${it.salam ? 'Wa alaikum assalam' : 'Hello'}${name ? ', ' + name : ''}! I am so happy to see you. Let's learn some maths!`);
+        case 'thanks': return say(`You are welcome${name ? ', ' + name : ''}! You are working so hard.`);
+        case 'feel': return say('That is okay. Everyone finds things hard sometimes. We will go one small step at a time. I know you can do it!');
+        case 'who': return say(`I am ${TEACHER_NAME}, your maths teacher. I help you add, subtract, multiply and divide. Ask me a sum, like what is 5 plus 3!`);
+        case 'number': return say(`${it.n}! Ask me a sum with it, like what is ${it.n} plus 2!`);
+        case 'explain': case 'hint': case 'answer':
+          return say('Pick a step, and I will show you how. Or ask me a sum, like what is 5 plus 3!');
+      }
+      return say('Sorry, I didn\'t understand. You can say: say it again, help me, or ask a sum like what is 7 plus 5.');
+    }
+    // A grown-up turns the microphone on, once per device.
+    function gate(then) {
+      const g = document.createElement('div');
+      g.className = 'mt-gate';
+      g.innerHTML = `<div class="mt-gate-card">
+        <div class="mt-gate-t">👪 For grown-ups</div>
+        <p>${TEACHER_NAME} can listen when your child taps 🎤, and answer like a teacher.</p>
+        <p>Your phone's own speech service (Google or Apple) turns the voice into words. PlayGlow does not record or keep any voice.</p>
+        <div class="mt-gate-b">
+          <button class="ww-ctrl ab-next" id="mt-gate-yes">🎤 Turn on</button>
+          <button class="ww-ctrl" id="mt-gate-no">Not now</button>
+        </div>
+      </div>`;
+      root.appendChild(g);
+      g.querySelector('#mt-gate-yes').onclick = () => { setMic(true); g.remove(); then(); };
+      g.querySelector('#mt-gate-no').onclick = () => g.remove();
+    }
+
+    // ----- A sum the child asked: the teacher shows it -----
+    function askScreen(r, ret) {
+      keyHandler = null;
+      const op = r.p.op;
+      body.innerHTML = `
+        <div class="mt-ophead ${op.cls}">
+          <button class="ww-ctrl" id="mt-back">◀ Back</button>
+          <span class="mt-ophead-t">🎤 Your question</span>
+          <span></span>
+        </div>
+        <div class="ab-card mt-lesson" id="mt-wt"></div>`;
+      body.querySelector('#mt-back').onclick = ret;
+      const steps = (r.pre ? [r.pre] : []).concat(teach(r.p));
+      walkthrough(body.querySelector('#mt-wt'), steps, { lastLabel: '✓ Thank you', onLast: ret, talk: { ret } });
+    }
+
     const isDone = id => Object.prototype.hasOwnProperty.call(s.done, id);
     const unlocked = (op, i) => i === 0 || isDone(op.steps[i - 1].id);
 
@@ -360,10 +575,14 @@ export const mathSteps = {
     // ----- Home: pick an operation -----
     function home() {
       keyHandler = null;
-      Audio.stop();
+      quiet();
       renderTop();
+      const hello = `${kid() ? `Salam, ${kid()}! ` : 'Salam! '}I am ${TEACHER_NAME}. What shall we learn today?`;
       body.innerHTML = `
-        <div class="mt-hello">👩‍🏫 ${kid() ? `Salam, ${esc(kid())}! ` : ''}What shall we learn today?</div>
+        <div class="mt-hello">${teacherRow(hello)}</div>
+        ${canListen() ? `<div class="mt-micline">${micOn()
+          ? '🎤 Tap the microphone and ask me, like: what is 5 plus 3? <button class="mt-link" id="mt-micoff">Turn mic off</button>'
+          : '🎤 Tap the microphone to talk to me!'}</div>` : ''}
         <div class="mt-ops">${OPS.map(op => {
           const d = op.steps.filter(x => isDone(x.id)).length;
           return `<button class="mt-opcard ${op.cls}" data-k="${op.k}">
@@ -376,12 +595,21 @@ export const mathSteps = {
       body.querySelectorAll('.mt-opcard').forEach(b => {
         b.onclick = () => opScreen(OPS.find(o => o.k === b.dataset.k), true);
       });
+      const off = body.querySelector('#mt-micoff');
+      if (off) off.onclick = () => { setMic(false); home(); };
+      const say = bindTalk(body.querySelector('.mt-tw'), {
+        ret: home,
+        repeat: () => say(hello),
+        pick: it => opScreen(OPS.find(o => o.k === it.k), true),
+        next: () => opScreen(OPS.find(o => o.steps.some(x => !isDone(x.id))) || OPS[0], true),
+        explain: () => say('Pick add, subtract, multiply or divide, and I will teach you step by step. Or ask me a sum, like what is 5 plus 3!'),
+      });
     }
 
     // ----- One operation: its steps -----
     function opScreen(op, talk) {
       keyHandler = null;
-      Audio.stop();
+      quiet();
       renderTop();
       const nextI = op.steps.findIndex(x => !isDone(x.id));
       body.innerHTML = `
@@ -390,7 +618,7 @@ export const mathSteps = {
           <span class="mt-ophead-t">${op.icon} ${op.name}</span>
           <button class="ww-ctrl" id="mt-say">🔊</button>
         </div>
-        <div class="mt-intro">${esc(op.intro)}</div>
+        <div class="mt-intro">${teacherRow(op.intro)}</div>
         <div class="mt-steps">${op.steps.map((st, i) => {
           const open = unlocked(op, i), d = isDone(st.id);
           return `<button class="mt-step${d ? ' done' : ''}${i === nextI ? ' next' : ''}" data-i="${i}" ${open ? '' : 'disabled'}>
@@ -401,25 +629,30 @@ export const mathSteps = {
         }).join('')}</div>
         <div class="ab-hint">Finish a step to open the next one.</div>`;
       body.querySelector('#mt-back').onclick = home;
-      body.querySelector('#mt-say').onclick = () => speak(op.intro);
       body.querySelectorAll('.mt-step').forEach(b => {
         b.onclick = () => { if (!b.disabled) lesson(op, parseInt(b.dataset.i, 10)); };
       });
+      const say = bindTalk(body.querySelector('.mt-tw'), {
+        ret: () => opScreen(op),
+        repeat: () => say(op.intro),
+        pick: it => (it.k === op.k ? say(op.intro) : opScreen(OPS.find(o => o.k === it.k), true)),
+        next: () => lesson(op, nextI >= 0 ? nextI : 0),
+        back: home,
+        explain: () => say(`Tap the step that says Start, and I will show you how, one small step at a time.`),
+      });
+      body.querySelector('#mt-say').onclick = () => say(op.intro);
       if (talk) speak(op.intro);
     }
 
     // ----- Teacher walkthrough (used by the lesson and by "Show me how") -----
-    // host: element to draw into. steps: from teach(). opts: { lastLabel, onLast, intro }
+    // host: element to draw into. steps: from teach(). opts: { lastLabel, onLast, talk (extra 🎤 handlers) }
     function walkthrough(host, steps, opts) {
       let i = 0;
       function draw(talk) {
         const st = steps[i];
         const last = i === steps.length - 1;
         host.innerHTML = `
-          <div class="mt-teach">
-            <span class="mt-teacher">👩‍🏫</span>
-            <span class="mt-bubble">${esc(st.t)}</span>
-          </div>
+          ${teacherRow(st.t)}
           <div class="mt-vis">${st.v || ''}</div>
           <div class="mt-dots">${steps.map((x, j) => `<span class="${j === i ? 'on' : j < i ? 'past' : ''}"></span>`).join('')}</div>
           <div class="mt-wbtns">
@@ -430,6 +663,15 @@ export const mathSteps = {
         host.querySelector('#mt-wprev').onclick = () => { if (i > 0) { i -= 1; draw(true); } };
         host.querySelector('#mt-wsay').onclick = () => speak(st.t);
         host.querySelector('#mt-wnext').onclick = () => { if (last) opts.onLast(); else { i += 1; draw(true); } };
+        const say = bindTalk(host.querySelector('.mt-tw'), Object.assign({
+          repeat: () => say(st.t),
+          explain: () => say(`Let's go slowly. ${st.t}`, 0.7),
+          hint: () => say(`Let's go slowly. ${st.t}`, 0.7),
+          answer: () => say(last ? st.t : 'Let\'s keep going, one small step at a time. You will see it soon!'),
+          next: () => host.querySelector('#mt-wnext').click(),
+          back: () => { if (i > 0) { i -= 1; draw(true); } else say(st.t); },
+          number: () => say('Good thinking! Watch the steps with me, then you try.'),
+        }, opts.talk || {}));
         if (talk) speak(st.t);
       }
       draw(true);
@@ -450,7 +692,7 @@ export const mathSteps = {
         <div class="ab-card mt-lesson" id="mt-wt"></div>`;
       body.querySelector('#mt-back').onclick = () => opScreen(op);
       body.querySelector('#mt-skip').onclick = () => practise(op, si);
-      walkthrough(body.querySelector('#mt-wt'), steps, { lastLabel: '✏️ Let\'s practise', onLast: () => practise(op, si) });
+      walkthrough(body.querySelector('#mt-wt'), steps, { lastLabel: '✏️ Let\'s practise', onLast: () => practise(op, si), talk: { ret: () => lesson(op, si) } });
     }
 
     // ----- Practice: 10 questions -----
@@ -482,10 +724,12 @@ export const mathSteps = {
             <span class="mt-score">⭐ ${score}</span>
           </div>
           <div class="ab-card mt-qcard">
+            ${teacherRow(`What is ${p.a} ${op.sign} ${p.b}?`)}
             <div class="mt-prob">${p.a} ${op.sign} ${p.b} = <span class="mt-ans" id="mt-ans">?</span></div>
             ${pic ? `<div class="mt-vis">${pic}</div>` : ''}
             <div class="mt-tools">
               <button class="ab-listen" id="mt-read">🔊 Read</button>
+              <button class="ab-listen" id="mt-hint">🔑 Hint</button>
               <button class="ab-listen mt-helpbtn" id="mt-help">💡 Show me how</button>
             </div>
           </div>
@@ -501,11 +745,48 @@ export const mathSteps = {
         const msg = body.querySelector('#mt-msg');
         const hbox = body.querySelector('#mt-hbox');
         const question = `What is ${p.a} ${op.sign} ${p.b}?`;
+        // 🎤 requests that work the same in the question card and in its help box.
+        const sameQ = it => it.k === op.k && ((it.a === p.a && it.b === p.b) || ((op.k === 'add' || op.k === 'mul') && it.a === p.b && it.b === p.a));
+        const shared = {
+          ret: () => opScreen(op),
+          back: () => opScreen(op),
+          number: it => {
+            if (solved) { say(`Yes! ${p.a} ${op.sign} ${p.b} = ${p.ans}. Tap Next!`); return; }
+            typed = String(it.n).slice(0, 3);
+            showTyped();
+            check();
+          },
+          // Asking for THIS sum opens the help (it never just says the answer).
+          math: it => { if (!sameQ(it)) return false; if (solved) say(`${p.a} ${op.sign} ${p.b} = ${p.ans}. You got it!`); else openHelp(false); return true; },
+          showFree: r => {
+            hbox.hidden = false;
+            const steps = (r.pre ? [r.pre] : []).concat(teach(r.p));
+            walkthrough(hbox, steps, { lastLabel: '✏️ Back to my question', onLast: closeHelp, talk: shared });
+            try { hbox.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+          },
+        };
+        const say = bindTalk(body.querySelector('.mt-qcard .mt-tw'), Object.assign({
+          repeat: () => say(question),
+          explain: () => openHelp(false),
+          answer: () => openHelp(false),
+          hint: () => giveHint(),
+          next: () => { const nx = body.querySelector('#mt-next'); if (nx) nx.click(); else say(question); },
+        }, shared));
         body.querySelector('#mt-back').onclick = () => opScreen(op);
-        body.querySelector('#mt-read').onclick = () => speak(question);
+        body.querySelector('#mt-read').onclick = () => say(question);
+        body.querySelector('#mt-hint').onclick = () => giveHint();
         body.querySelector('#mt-help').onclick = () => openHelp(false);
         speak(question);
 
+        function giveHint() {
+          if (solved) return;
+          helped = true;
+          say(hint(p));
+        }
+        function closeHelp() {
+          hbox.hidden = true;
+          try { body.querySelector('#mt-pad').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+        }
         function showTyped() { ansEl.textContent = typed || '?'; ansEl.classList.toggle('typed', !!typed); }
         function openHelp(auto) {
           if (solved) return;
@@ -517,7 +798,7 @@ export const mathSteps = {
           // The last step shows the answer: end one step early and let the child type it.
           const last = steps.pop();
           steps.push({ t: `Now you try! Type the answer, ${p.a} ${op.sign} ${p.b}.`, v: last.v.indexOf('mt-eq') >= 0 ? (steps.length ? steps[steps.length - 1].v : eq(p)) : last.v });
-          walkthrough(hbox, steps, { lastLabel: '✏️ I will try', onLast: () => { hbox.hidden = true; try { body.querySelector('#mt-pad').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {} } });
+          walkthrough(hbox, steps, { lastLabel: '✏️ I will try', onLast: closeHelp, talk: shared });
           try { hbox.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
         }
         function press(n) {
@@ -544,7 +825,7 @@ export const mathSteps = {
             msg.innerHTML = `<div>🎉 ${esc(praise)} ${p.a} ${op.sign} ${p.b} = <b>${p.ans}</b></div>
               <button class="ww-ctrl ab-next" id="mt-next">${qi + 1 < QN ? 'Next ▶' : 'Finish ✓'}</button>`;
             msg.querySelector('#mt-next').onclick = () => { qi += 1; ask(); };
-            setTimeout(() => { if (alive()) speak(`${praise} ${p.a} ${op.sign} ${p.b} = ${p.ans}.`); }, 350);
+            setTimeout(() => { if (alive() && document.body.contains(ansEl)) say(`${praise} ${p.a} ${op.sign} ${p.b} = ${p.ans}.`); }, 350);
           } else {
             wrong += 1;
             Audio.wrong();
@@ -558,7 +839,7 @@ export const mathSteps = {
               const t = pickOne(['Not quite. Try again!', 'Oops! Have another go.', 'Nearly! Try once more.']);
               msg.className = 'fv-msg bad';
               msg.innerHTML = `💪 ${t}${hbox.hidden ? ' <small>Need help? Tap 💡</small>' : ''}`;
-              speak(t);
+              say(t);
             }
           }
           try { msg.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
@@ -606,4 +887,4 @@ export const mathSteps = {
 };
 
 // For tests and future reuse.
-export const MATH_PARTS = { OPS, teach, makeProblem, sayable };
+export const MATH_PARTS = { OPS, teach, makeProblem, sayable, hint, freeProblem };
