@@ -22,6 +22,7 @@
     "wrangler": "^3.78.0"
   },
   "dependencies": {
-    "chess.js": "1.2.0"
+    "chess.js": "1.2.0",
+    "three": "0.170.0"
   }
 }

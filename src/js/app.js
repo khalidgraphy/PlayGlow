@@ -25,6 +25,7 @@ import { fruitsVeg }              from './games/fruitveg.js';       // id 20 (Le
 import { rockPaperScissors }      from './games/rps.js';            // id 21 (Games)
 import { talkTime }               from './games/phrases.js';        // id 22 (Learning)
 import { mathSteps }              from './games/math.js';           // id 23 (Learning)
+import { roadRider }              from './games/roadrider.js';      // id 24 (Games, 3D, lazy loads Three.js)
 import { CRUSH_SUBS } from './games/sublevels.js';
 import { COLOR_MAP } from './games/crush.js';
 
@@ -41,7 +42,7 @@ const LEVEL1_PARENT = {
 
 // Display order on home — matches numeric id sequence (1..10)
 // (Daily Word removed; Color Trap moved from id 2 → id 10; Tic Tac Toe new at id 2)
-const HOME_LEVELS = [LEVEL1_PARENT, ticTacToe, wordFinder, hearTap, spellIt, threeNames, firstLetter, matchTrans, missingLetter, colorTrap, wordWheel, tasbeeh, wildCards, snakesLadders, ludo, chess, arabicAlphabet, urduAlphabet, animalSounds, fruitsVeg, talkTime, mathSteps, rockPaperScissors];
+const HOME_LEVELS = [LEVEL1_PARENT, ticTacToe, wordFinder, hearTap, spellIt, threeNames, firstLetter, matchTrans, missingLetter, colorTrap, wordWheel, tasbeeh, wildCards, snakesLadders, ludo, chess, arabicAlphabet, urduAlphabet, animalSounds, fruitsVeg, talkTime, mathSteps, rockPaperScissors, roadRider];
 // ---------------- Daily Mix + Today's Surprise ----------------
 // Both are picked from a seed of (date + profile), so they stay the same all
 // day and change every morning. Picks respect the kid's age (activity age
@@ -154,7 +155,7 @@ function todaysSurprise() {
 }
 
 // Routing lookup: parent + sub-levels + everything
-const ALL_LEVELS = [LEVEL1_PARENT, ticTacToe, wordFinder, ...CRUSH_SUBS, hearTap, spellIt, threeNames, firstLetter, matchTrans, missingLetter, colorTrap, wordWheel, tasbeeh, wildCards, snakesLadders, ludo, chess, arabicAlphabet, urduAlphabet, animalSounds, fruitsVeg, talkTime, mathSteps, rockPaperScissors, dailyMix];
+const ALL_LEVELS = [LEVEL1_PARENT, ticTacToe, wordFinder, ...CRUSH_SUBS, hearTap, spellIt, threeNames, firstLetter, matchTrans, missingLetter, colorTrap, wordWheel, tasbeeh, wildCards, snakesLadders, ludo, chess, arabicAlphabet, urduAlphabet, animalSounds, fruitsVeg, talkTime, mathSteps, rockPaperScissors, roadRider, dailyMix];
 
 // Home categories (tabbed). Each activity maps to exactly one bucket.
 const CATEGORIES = [
@@ -187,6 +188,7 @@ const LEVEL_CATEGORY = {
   21: 'games',        // Rock Paper Scissors
   22: 'learning',     // Talk Time (phrases)
   23: 'learning',     // Math Steps
+  24: 'games',        // Road Rider
 };
 function categoryOf(lvl) { return LEVEL_CATEGORY[lvl.id] || 'learning'; }
 let activeCategory = 'learning';
