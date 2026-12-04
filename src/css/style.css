@@ -3094,3 +3094,14 @@ html.rr-lock, html.rr-lock body { overflow: hidden; }
 .rr-limit.us em { font-style: normal; font-size: 8px; font-weight: 700; }
 .rr-limit.us.school { box-shadow: 0 0 0 3px #C6E21A; }
 @media (max-width: 380px) { .rr-limit.us { width: 34px; height: 42px; } }
+/* Road Rider: Easy mode guide line (not shown in Pro) */
+.rr-guide { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 104px);
+  max-width: min(88%, 460px); padding: 7px 12px; border-radius: 12px; background: rgba(20,20,40,.72); color: #fff;
+  font-size: 14px; font-weight: 700; line-height: 1.25; text-align: center; border-left: 5px solid #4FC3F7; }
+.rr-guide[hidden] { display: none; }
+.rr-guide.slow { border-left-color: #FFC21A; }
+.rr-guide.stop { border-left-color: #FF3B3B; background: rgba(120,20,20,.8); animation: rrBlink .6s infinite alternate; }
+.rr-guide.wait { border-left-color: #2BB673; }
+.rr-ctl .rr-brake.hint { box-shadow: 0 0 0 4px #FFE08A, 0 0 18px #FF5A5A; animation: rrBlink .5s infinite alternate; }
+@media (max-width: 520px) { .rr-guide { bottom: calc(env(safe-area-inset-bottom, 0px) + 176px); font-size: 13px; } }
+@media (max-width: 380px) { .rr-guide { bottom: calc(env(safe-area-inset-bottom, 0px) + 158px); } }

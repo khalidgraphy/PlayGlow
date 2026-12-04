@@ -345,6 +345,7 @@ export function runRace(host, opts, cb) {
         <div class="rr-perk"></div>
       </div>
       <div class="rr-msg"></div>
+      ${opts.auto ? '<div class="rr-guide" hidden></div>' : ''}
       <div class="rr-count"></div>
       <div class="rr-bottom">
         <div class="rr-ctl rr-ctl-l">
@@ -373,6 +374,7 @@ export function runRace(host, opts, cb) {
     board: $('.rr-board'), perk: $('.rr-perk'), msg: $('.rr-msg'), count: $('.rr-count'),
     limit: $('.rr-limit span'), limitBox: $('.rr-limit'), kmh: $('.rr-kmh b'), speedo: $('.rr-speedo'),
     map: $('.rr-map'), pm: $('.rr-pausemenu'),
+    guide: $('.rr-guide'), brakeBtn: $('.rr-brake'),
   };
 
   // ---- Renderer ----
@@ -1365,7 +1367,45 @@ export function runRace(host, opts, cb) {
     ui.board.innerHTML = st.map((r, i) =>
       '<div class="rr-row' + (r.isP ? ' me' : '') + '"><i style="background:' + r.color + '"></i>' + (i + 1) + '. ' + escapeHtml(r.isP ? 'You' : r.name) + '</div>').join('');
     if (G.msgT <= 0) ui.msg.className = 'rr-msg';
+    if (ui.guide) updateGuide();
     drawMap();
+  }
+  // Easy mode only: a small guide line about what is coming up, so kids know
+  // when to slow down or press BRAKE. Pro mode shows no guide.
+  let lastGuide = '';
+  function guideText() {
+    if (G.phase !== 'race') return ['', ''];
+    const nose = P.u + NOSE;
+    const spd = P.v / CITY.toMs, limK = limitAt(P.u), u = ' ' + CITY.unit;
+    const look = Math.max(55, P.v * 4.5);
+    let zebra = null, zd = 1e9, light = null, ld = 1e9;
+    ZEBRAS.forEach(z => { const d = ahead(nose, z.s - 4.4); if (d < zd && d < L - 30) { zd = d; zebra = z; } });
+    LIGHTS.forEach(l => { const d = ahead(nose, l.s - 8); if (d < ld && d < L - 30) { ld = d; light = l; } });
+    const people = zebra && (zebra.busy || zebra.peds.length > 0) && zd < look;
+    if (G.waiting) return ['⏳ Waiting. The car goes again when it is safe.', 'wait'];
+    if (people) return ['🚶 People crossing ahead! Press BRAKE and wait.', 'stop'];
+    if (light && ld < look && light.state === 'r') return ['🔴 Red light ahead! Press BRAKE, stop at the white line.', 'stop'];
+    if (light && ld < look && light.state === 'y') return ['🟡 Light is changing. Slow down, get ready to stop.', 'slow'];
+    if (spd > limK + CITY.grace) return ['🐢 Too fast! Let go of GAS or press BRAKE. Limit ' + limK + u + '.', 'stop'];
+    const schoolAhead = zoneAt(P.u) !== 'school' && zoneAt(P.u + 70) === 'school';
+    if (zoneAt(P.u) === 'school') return ['🚸 School zone. Keep ' + limK + u + ' or slower.', 'info'];
+    if (schoolAhead) return ['🚸 School zone ahead. Slow down to ' + CITY.limits.school + u + '.', 'slow'];
+    if (zebra && zd < look) return ['🦓 Zebra crossing ahead. Slow down and look for people.', 'slow'];
+    if (light && ld < look) return ['🚦 Traffic light ahead. Watch the colour.', 'info'];
+    const z2 = zoneAt(P.u + 60);
+    if (z2 !== zoneAt(P.u)) return [(z2 === 'highway' ? '🛣️ Highway ahead: up to ' : '🏙️ City road ahead: slow to ') + CITY.limits[z2] + u + '.', 'info'];
+    return ['', ''];
+  }
+  function updateGuide() {
+    const [t, kind] = guideText();
+    const key = t + kind;
+    if (key !== lastGuide) {
+      lastGuide = key;
+      ui.guide.hidden = !t;
+      ui.guide.textContent = t;
+      ui.guide.className = 'rr-guide' + (kind ? ' ' + kind : '');
+    }
+    if (ui.brakeBtn) ui.brakeBtn.classList.toggle('hint', kind === 'stop' && !G.input.brake);
   }
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
