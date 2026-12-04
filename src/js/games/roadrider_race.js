@@ -25,10 +25,18 @@ const START_S = 40;                  // start / finish line
 const LIGHTS = [{ s: 235 }, { s: 1080 }];
 const ZEBRAS = [{ s: 130, school: false }, { s: 472, school: true }];
 const ZONES = [
-  { a: 398, b: 548, limit: 40, name: 'school' },
-  { a: 612, b: 940, limit: 100, name: 'highway' },
+  { a: 398, b: 548, name: 'school' },
+  { a: 612, b: 940, name: 'highway' },
 ];
-const CITY_LIMIT = 60;
+// Speed limits in each city's own unit (UAE km/h, New York mph).
+export const CITIES = {
+  dubai: { key: 'dubai', unit: 'km/h', toMs: 1 / 3.6, grace: 4, sayUnit: '', limits: { school: 40, city: 60, highway: 100 },
+           ladder: [20, 25, 35, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180, 200] },
+  ny:    { key: 'ny', unit: 'mph', toMs: 0.44704, grace: 3, sayUnit: ' miles per hour', limits: { school: 20, city: 25, highway: 45 },
+           ladder: [20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 110, 124] },
+};
+let CITY = CITIES.dubai;
+const TOP_MS = 200 / 3.6;      // top speed 200 km/h (124 mph)
 const CYCLE = { g: 8, y: 2.5, r: 6.5 };   // traffic light seconds
 const CYCLE_T = CYCLE.g + CYCLE.y + CYCLE.r;
 
@@ -91,11 +99,8 @@ function sample(s, o) {
 // world point at track s, sideways d (right is +)
 function at(s, d, o) { sample(s, o); o.x += -o.hz * d; o.z += o.hx * d; return o; }
 function headingOf(o) { return Math.atan2(o.hx, o.hz); }   // three rotation.y
-export function limitAt(s) {
-  s = wrap(s);
-  for (const z of ZONES) if (s >= z.a && s < z.b) return z.limit;
-  return CITY_LIMIT;
-}
+export function limitAt(s) { return CITY.limits[zoneAt(s)]; }     // in the city's unit
+function limitMs(s) { return limitAt(s) * CITY.toMs; }
 function zoneAt(s) {
   s = wrap(s);
   for (const z of ZONES) if (s >= z.a && s < z.b) return z.name;
@@ -123,6 +128,15 @@ function facadeTex(frame, glassTop, glassBot, litColor, cols, rows) {
       gr.addColorStop(1, lit ? litColor : glassBot);
       g.fillStyle = gr; g.fillRect(x, y, ww, hh);
     }
+  });
+}
+function signTexUS(limit) {
+  return canvasTex(128, 160, (g) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 160);
+    g.strokeStyle = '#111'; g.lineWidth = 6; g.strokeRect(7, 7, 114, 146);
+    g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold 24px Arial, sans-serif'; g.fillText('SPEED', 64, 34); g.fillText('LIMIT', 64, 60);
+    g.font = 'bold 62px Arial, sans-serif'; g.fillText(String(limit), 64, 112);
   });
 }
 function signTex(limit) {
@@ -273,6 +287,8 @@ function makePerson(kind) {
     kid:     { body: 0x2f80ed, head: 0x4a2e1f, legs: 0x223355 },
     casual:  { body: 0xe8833a, head: 0x2b1d14, legs: 0x3b4a66 },
     kurta:   { body: 0x88c9a1, head: 0x2b1d14, legs: 0xf1efe6 },
+    suit:    { body: 0x2b3344, head: 0x6b4a2f, legs: 0x22262f },
+    hoodie:  { body: 0xc0392b, head: 0x1a1a1a, legs: 0x2f4d7a },
   }[kind];
   const g = new THREE.Group();
   const sc = kind === 'kid' ? 0.72 : 1;
@@ -300,6 +316,12 @@ function makePerson(kind) {
 // opts: { ride: 'car'|'bike', color, laps, auto, voice, name }
 // cb: { onFinish(result), onQuit(toHome) }
 export function runRace(host, opts, cb) {
+  CITY = CITIES[opts.city] || CITIES.dubai;
+  const NY = CITY.key === 'ny';
+  // Speed steps for GAS (in the city's unit). Easy mode never drops below the first one.
+  const LAD = CITY.ladder.map(x => x * CITY.toMs);
+  function stepAtOrBelow(v) { let i = -1; LAD.forEach((x, k) => { if (x <= v + 0.3) i = k; }); return opts.auto ? Math.max(0, i) : i; }
+  function stepAbove(v) { for (let k = 0; k < LAD.length; k++) if (LAD[k] > v + 0.3) return k; return LAD.length - 1; }
   const ride = opts.ride === 'bike' ? 'bike' : 'car';
   const laps = opts.laps || 2;
   const finishU = laps * L + START_S;
@@ -329,10 +351,10 @@ export function runRace(host, opts, cb) {
           <button type="button" data-k="left" aria-label="Steer left">◀</button>
           <button type="button" data-k="right" aria-label="Steer right">▶</button>
         </div>
-        <div class="rr-speedo"><div class="rr-limit"><span>60</span></div><div class="rr-kmh"><b>0</b><small>km/h</small></div></div>
+        <div class="rr-speedo"><div class="rr-limit${NY ? ' us' : ''}">${NY ? '<em>LIMIT</em>' : ''}<span>${CITY.limits.city}</span></div><div class="rr-kmh"><b>0</b><small>${CITY.unit}</small></div></div>
         <div class="rr-ctl rr-ctl-r">
           <button type="button" data-k="brake" class="rr-brake" aria-label="Brake">BRAKE</button>
-          <button type="button" data-k="gas" class="rr-gas" aria-label="Gas"${opts.auto ? ' hidden' : ''}>GAS</button>
+          <button type="button" data-k="gas" class="rr-gas" aria-label="Gas">GAS</button>
         </div>
       </div>
       <div class="rr-pausemenu" hidden>
@@ -369,10 +391,11 @@ export function runRace(host, opts, cb) {
   $('.rr-canvas').appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const HORIZON = 0xf3d9b1;
+  const HORIZON = NY ? 0xc9d6e3 : 0xf3d9b1;
   scene.background = canvasTex(4, 256, (g, w, h) => {
     const gr = g.createLinearGradient(0, 0, 0, h);
-    gr.addColorStop(0, '#5c9fe0'); gr.addColorStop(0.55, '#a9cdee'); gr.addColorStop(0.8, '#f3d9b1'); gr.addColorStop(1, '#f3d9b1');
+    if (NY) { gr.addColorStop(0, '#4f86c6'); gr.addColorStop(0.55, '#9fc0e2'); gr.addColorStop(0.8, '#c9d6e3'); gr.addColorStop(1, '#c9d6e3'); }
+    else { gr.addColorStop(0, '#5c9fe0'); gr.addColorStop(0.55, '#a9cdee'); gr.addColorStop(0.8, '#f3d9b1'); gr.addColorStop(1, '#f3d9b1'); }
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
   });
   scene.fog = new THREE.Fog(HORIZON, 140, 560);
@@ -387,8 +410,8 @@ export function runRace(host, opts, cb) {
   const disposables = [];
 
   // ---- Ground ----
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshLambertMaterial({ color: 0xe2c494 }));
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshLambertMaterial({ color: NY ? 0x9a9c9e : 0xe2c494 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.4;   // well below everything (phones with low depth precision)
   scene.add(ground);
   const park = new THREE.Mesh(new THREE.PlaneGeometry(2 * A - 24, 2 * B - 24), new THREE.MeshLambertMaterial({ color: 0x6fbf5c }));
   park.rotation.x = -Math.PI / 2; park.position.y = 0;
@@ -416,8 +439,8 @@ export function runRace(host, opts, cb) {
     return m;
   }
   ribbon(-HALF, HALF, 0.02, 0x3c4047);
-  ribbon(HALF, HALF + 3.8, 0.16, 0xd8d0c2);     // outer pavement
-  ribbon(-HALF - 3.8, -HALF, 0.16, 0xd8d0c2);   // inner pavement
+  ribbon(HALF, HALF + 3.8, 0.16, NY ? 0xbfc0bd : 0xd8d0c2);     // outer pavement
+  ribbon(-HALF - 3.8, -HALF, 0.16, NY ? 0xbfc0bd : 0xd8d0c2);   // inner pavement
   ribbon(HALF, HALF + 0.35, 0.18, 0x30323a);    // curb
   ribbon(-HALF - 0.35, -HALF, 0.18, 0x30323a);
 
@@ -466,7 +489,13 @@ export function runRace(host, opts, cb) {
   })();
 
   // ---- City: towers ----
-  const PALETTES = [
+  const PALETTES = NY ? [
+    { tex: facadeTex('#8e4a36', '#3a4552', '#1f2731', '#ffe1a0', 4, 9), tint: 0xffffff },   // red brick
+    { tex: facadeTex('#6e4c39', '#3d4a57', '#222a33', '#ffe8b0', 3, 6), tint: 0xffffff },   // brownstone
+    { tex: facadeTex('#d8cdb8', '#4d5d70', '#2b3644', '#fff0c0', 4, 10), tint: 0xffffff },  // limestone art deco
+    { tex: facadeTex('#8fa3b6', '#3d6b94', '#1f3c5c', '#ffe08a', 5, 10), tint: 0xffffff },  // glass
+    { tex: facadeTex('#b5654a', '#4a5563', '#2b333d', '#fff1c4', 3, 5), tint: 0xffffff },   // low brick school
+  ] : [
     { tex: facadeTex('#c9d6e2', '#5f8fb8', '#2f5b85', '#ffe9a8', 4, 8), tint: 0xffffff },
     { tex: facadeTex('#d9cfc0', '#77a9b8', '#3e6f7e', '#fff1c4', 4, 8), tint: 0xffffff },
     { tex: facadeTex('#e8e2d6', '#8aa4c4', '#4d6a8e', '#fff2c2', 3, 7), tint: 0xffffff },
@@ -503,7 +532,12 @@ export function runRace(host, opts, cb) {
       if (zone === 'school') {
         if (Math.abs(signedGap(s, 472)) > 42) building(s, 1, 8, w, 16, rnd(7, 10), 4);
       } else if (zone === 'highway') {
-        building(s, 1, 20 + rnd(0, 6), w, rnd(14, 20), rnd(70, 190), Math.floor(rnd(0, 4)));
+        if (!NY) building(s, 1, 20 + rnd(0, 6), w, rnd(14, 20), rnd(70, 190), Math.floor(rnd(0, 4)));
+      } else if (NY) {
+        const r0 = Math.random();
+        if (r0 < 0.45) building(s, 1, 4.5, w * 0.8, 14, rnd(13, 20), 1);                    // brownstone row
+        else if (r0 < 0.75) building(s, 1, 5 + rnd(0, 4), w, rnd(16, 22), rnd(30, 70), 0);   // brick block
+        else building(s, 1, 6 + rnd(0, 6), w, rnd(16, 22), rnd(90, 170), 2 + Math.floor(rnd(0, 2)));
       } else {
         const tall = Math.random() < 0.3;
         building(s, 1, 6 + rnd(0, 6), w, rnd(14, 22), tall ? rnd(70, 140) : rnd(18, 60), Math.floor(rnd(0, 4)));
@@ -518,6 +552,7 @@ export function runRace(host, opts, cb) {
     const zone = zoneAt(s);
     if (onStraight && !blocked(s) && zone !== 'highway' && Math.abs(signedGap(s, START_S)) > 10) {
       if (zone === 'school') building(s, -1, 6, w, 12, rnd(6, 8), 4);
+      else if (NY) building(s, -1, 4.5, w * 0.8, 14, rnd(12, 22), Math.random() < 0.5 ? 0 : 1);
       else building(s, -1, 6 + rnd(0, 5), w, rnd(12, 18), rnd(14, 48), Math.floor(rnd(0, 4)));
     }
     s += w + rnd(6, 14);
@@ -530,7 +565,9 @@ export function runRace(host, opts, cb) {
     const g = new THREE.BoxGeometry(w, h, w);
     const uv = g.attributes.uv;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * w / 16, uv.getY(k) * h / 28);
-    g.rotateY(ang); g.translate(Math.cos(ang) * rr * 1.3, h / 2, Math.sin(ang) * rr * 0.8);
+    let fz = Math.sin(ang) * rr * 0.8;
+    if (NY && fz < -B - 16) fz = -B - 470 - rnd(0, 60);   // far shore across the river
+    g.rotateY(ang); g.translate(Math.cos(ang) * rr * 1.3, h / 2, fz);
     PALETTES[i % 4].geos.push(g);
   }
   PALETTES.forEach(p => {
@@ -541,20 +578,34 @@ export function runRace(host, opts, cb) {
   // School: sign on the building side + fence
   (function school() {
     at(472, HALF + 9.5, tmp);
-    const sg = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.2), new THREE.MeshBasicMaterial({ map: textTex('SCHOOL', '#FFC21A', '#222', 256, 64), side: THREE.DoubleSide }));
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.2), new THREE.MeshBasicMaterial({ map: textTex(NY ? 'P.S. 24 SCHOOL' : 'SCHOOL', NY ? '#C6E21A' : '#FFC21A', '#222', 256, 64, NY ? 'bold 34px Arial, sans-serif' : undefined), side: THREE.DoubleSide }));
     sg.position.set(tmp.x, 3.2, tmp.z); sg.rotation.y = headingOf(tmp) + Math.PI / 2; scene.add(sg);
     [[-6, 0], [6, 0]].forEach(([o]) => {
       at(472 + o, HALF + 9.5, tmp);
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.2, 0.25), S.mat.dark); p.position.set(tmp.x, 1.6, tmp.z); scene.add(p);
     });
-    const big = new THREE.Mesh(new THREE.BoxGeometry(22, 9, 60), new THREE.MeshLambertMaterial({ color: 0xf1e4c8 }));
+    const big = new THREE.Mesh(new THREE.BoxGeometry(22, 9, 60), new THREE.MeshLambertMaterial({ color: NY ? 0xb5654a : 0xf1e4c8 }));
     at(472, HALF + 22, tmp); big.rotation.y = headingOf(tmp); big.position.set(tmp.x, 4.5, tmp.z); scene.add(big);
-    const roofB = new THREE.Mesh(new THREE.BoxGeometry(24, 0.8, 62), new THREE.MeshLambertMaterial({ color: 0x2f80ed }));
+    const roofB = new THREE.Mesh(new THREE.BoxGeometry(24, 0.8, 62), new THREE.MeshLambertMaterial({ color: NY ? 0x3d4450 : 0x2f80ed }));
     roofB.rotation.y = big.rotation.y; roofB.position.set(tmp.x, 9.2, tmp.z); scene.add(roofB);
   })();
 
   // Landmark supertall tower (original stepped spire) behind the highway.
   (function tower() {
+    if (NY) {
+      // Original Art Deco style tower: stepped setbacks, crown and needle.
+      const m = new THREE.MeshPhongMaterial({ color: 0xd9d2c2, shininess: 40, specular: 0x555555 });
+      const crown = new THREE.MeshPhongMaterial({ color: 0xc9ced6, shininess: 120, specular: 0xffffff });
+      const g = new THREE.Group();
+      let y = 0;
+      [[44, 90], [34, 70], [26, 50], [18, 36], [12, 22]].forEach(([w, h]) => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), m); b.position.y = y + h / 2; g.add(b); y += h;
+      });
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(3, 7, 16, 8), crown); c.position.y = y + 8; g.add(c);
+      const nd = new THREE.Mesh(new THREE.ConeGeometry(1.2, 46, 6), crown); nd.position.y = y + 39; g.add(nd);
+      g.position.set(-A - 110, 0, 30); scene.add(g);
+      return;
+    }
     const m = new THREE.MeshPhongMaterial({ color: 0xc8d3df, shininess: 90, specular: 0x99aabb });
     const g = new THREE.Group();
     let y = 0, r = 22;
@@ -573,22 +624,27 @@ export function runRace(host, opts, cb) {
   for (let s = 6; s < L; s += 16) {
     if (blocked(s, 14) || ZEBRAS.some(z => Math.abs(signedGap(s, z.s)) < 7)) continue;
     const zone = zoneAt(s);
-    if (zone === 'highway') { palmSpots.push([s, -HALF - 2]); }
+    if (zone === 'highway') { palmSpots.push([s, -HALF - 2]); if (NY && Math.random() < 0.5) palmSpots.push([s + 8, -HALF - 6]); }
     else if (Math.random() < 0.55) palmSpots.push([s, Math.random() < 0.5 ? HALF + 2.6 : -HALF - 2.6]);
   }
   const parkPalms = [];
   for (let i = 0; i < 40; i++) parkPalms.push([rnd(-A + 40, A - 40), rnd(-B + 40, B - 40)]);
   const totalPalms = palmSpots.length + parkPalms.length;
-  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.3, 7, 6); trunkGeo.translate(0, 3.5, 0);
+  const trunkGeo = NY ? new THREE.CylinderGeometry(0.18, 0.28, 4, 6) : new THREE.CylinderGeometry(0.16, 0.3, 7, 6);
+  trunkGeo.translate(0, NY ? 2 : 3.5, 0);
   const frondParts = [];
-  for (let i = 0; i < 7; i++) {
+  if (NY) {
+    [[0, 5.2, 0, 2.3], [0.9, 4.6, 0.5, 1.6], [-0.8, 4.7, -0.4, 1.7]].forEach(([x, y, z, r]) => {
+      const c = new THREE.IcosahedronGeometry(r, 1); c.translate(x, y, z); frondParts.push(c);
+    });
+  } else for (let i = 0; i < 7; i++) {
     const f = new THREE.ConeGeometry(0.5, 3.6, 4); f.scale(1, 1, 0.25); f.translate(0, 1.8, 0);
     f.rotateX(1.95); f.rotateY((i / 7) * Math.PI * 2); f.translate(0, 7, 0);
     frondParts.push(f);
   }
   const frondGeo = mergeGeometries(frondParts);
   const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x8b6a45 }), totalPalms);
-  const fronds = new THREE.InstancedMesh(frondGeo, new THREE.MeshLambertMaterial({ color: 0x2e9b46 }), totalPalms);
+  const fronds = new THREE.InstancedMesh(frondGeo, new THREE.MeshLambertMaterial({ color: NY ? 0x3f8f3a : 0x2e9b46 }), totalPalms);
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), sc3 = new THREE.Vector3();
   let pi = 0;
   function putPalm(x, z) {
@@ -615,18 +671,49 @@ export function runRace(host, opts, cb) {
   });
   scene.add(lamps);
 
-  // ---- Metro line along the highway (outer side) ----
+  // ---- Dubai: metro line along the highway. New York: river, bridge, boat ----
   const metroD = HALF + 15;
   const metroGeos = [];
   const mS0 = 560, mS1 = 990;
-  for (let s = mS0; s < mS1; s += 4) {
+  let boat = null, boatX = -300;
+  if (NY) {
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(1400, 420), new THREE.MeshLambertMaterial({ color: 0x2f6688 }));
+    water.rotation.x = -Math.PI / 2; water.position.set(0, 0.08, -B - 16 - 210); scene.add(water);
+    // riverside railing
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(2 * A, 1, 0.3), S.mat.dark); rail.position.set(0, 0.6, -B - HALF - 4); scene.add(rail);
+    // original suspension bridge crossing the river
+    const bm = new THREE.MeshLambertMaterial({ color: 0x7d8a96 });
+    const bridge = new THREE.Group();
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(14, 2.4, 420), bm); deck.position.set(0, 24, 0); bridge.add(deck);
+    [-110, 110].forEach(z => {
+      [-6, 6].forEach(x => { const t = new THREE.Mesh(new THREE.BoxGeometry(3, 80, 4), bm); t.position.set(x, 40, z); bridge.add(t); });
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(15, 4, 4), bm); beam.position.set(0, 74, z); bridge.add(beam);
+    });
+    [-6, 6].forEach(x => {
+      for (let i = 0; i < 40; i++) {
+        const z0 = -210 + i * 10.5, z1 = z0 + 10.5;
+        const yf = z => { const zz = Math.abs(z); return zz <= 110 ? 30 + 44 * Math.pow(zz / 110, 2) : 74 - (zz - 110) * 0.45; };
+        const y0 = yf(z0), y1 = yf(z1), len = Math.hypot(10.5, y1 - y0);
+        const cbl = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, len), bm);
+        cbl.position.set(x, (y0 + y1) / 2, (z0 + z1) / 2); cbl.rotation.x = -Math.atan2(y1 - y0, 10.5); bridge.add(cbl);
+      }
+    });
+    bridge.position.set(260, 0, -B - 230); scene.add(bridge);
+    // a ferry boat on the river
+    boat = new THREE.Group();
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(26, 3, 8), new THREE.MeshLambertMaterial({ color: 0xf28c28 }));
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(14, 4, 6), new THREE.MeshLambertMaterial({ color: 0xf4f6f8 }));
+    hull.position.y = 1.2; cab.position.y = 4.6; boat.add(hull, cab);
+    boat.position.set(boatX, 0, -B - 90); scene.add(boat);
+  }
+  if (!NY) for (let s = mS0; s < mS1; s += 4) {
     const g = new THREE.BoxGeometry(3.4, 1.1, 4.1);
     at(s, metroD, tmp); g.rotateY(headingOf(tmp)); g.translate(tmp.x, 9, tmp.z); metroGeos.push(g);
     if (Math.round(s) % 28 === 0) {
       const p = new THREE.BoxGeometry(1.4, 8.5, 1.4); p.translate(tmp.x, 4.25, tmp.z); metroGeos.push(p);
     }
   }
-  scene.add(new THREE.Mesh(mergeGeometries(metroGeos), new THREE.MeshLambertMaterial({ color: 0xcfd3d8 })));
+  if (metroGeos.length) scene.add(new THREE.Mesh(mergeGeometries(metroGeos), new THREE.MeshLambertMaterial({ color: 0xcfd3d8 })));
   const train = new THREE.Group();
   const trainTex = canvasTex(256, 32, (g) => {
     g.fillStyle = '#f4f6f8'; g.fillRect(0, 0, 256, 32);
@@ -637,26 +724,26 @@ export function runRace(host, opts, cb) {
     const car = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.6, 15), new THREE.MeshLambertMaterial({ map: trainTex }));
     car.userData.off = i * 15.6; train.add(car);
   }
-  scene.add(train);
+  if (!NY) scene.add(train);
   let trainS = mS0 + 20, trainDir = 1;
 
   // ---- Speed signs ----
-  const signDefs = [{ s: START_S + 16, limit: CITY_LIMIT }];
-  ZONES.forEach(z => { signDefs.push({ s: z.a + 2, limit: z.limit }); signDefs.push({ s: z.b + 2, limit: CITY_LIMIT }); });
+  const signDefs = [{ s: START_S + 16, limit: CITY.limits.city }];
+  ZONES.forEach(z => { signDefs.push({ s: z.a + 2, limit: CITY.limits[z.name] }); signDefs.push({ s: z.b + 2, limit: CITY.limits.city }); });
   const signPost = new THREE.CylinderGeometry(0.07, 0.07, 2.6, 6); signPost.translate(0, 1.3, 0);
   const texCache = {};
   signDefs.forEach(sd => {
     at(sd.s, HALF + 1.6, tmp);
     const p = new THREE.Mesh(signPost, S.mat.dark); p.position.set(tmp.x, 0, tmp.z); scene.add(p);
-    const t = texCache[sd.limit] || (texCache[sd.limit] = signTex(sd.limit));
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.75, 24), new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }));
+    const t = texCache[sd.limit] || (texCache[sd.limit] = NY ? signTexUS(sd.limit) : signTex(sd.limit));
+    const disc = new THREE.Mesh(NY ? new THREE.PlaneGeometry(1.2, 1.5) : new THREE.CircleGeometry(0.75, 24), new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }));
     disc.position.set(tmp.x, 3.1, tmp.z); disc.rotation.y = headingOf(tmp) + Math.PI; scene.add(disc);
   });
   // School warning signs and zebra signs
   ZEBRAS.forEach(z => {
     at(z.s - 22, HALF + 1.6, tmp);
     const p = new THREE.Mesh(signPost, S.mat.dark); p.position.set(tmp.x, 0, tmp.z); scene.add(p);
-    const tx = emojiTex(z.school ? '🚸' : '🚶', z.school ? '#FFC21A' : '#2F80ED');
+    const tx = emojiTex(z.school ? '🚸' : '🚶', z.school ? (NY ? '#C6E21A' : '#FFC21A') : '#2F80ED');
     const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), new THREE.MeshBasicMaterial({ map: tx, transparent: true, side: THREE.DoubleSide }));
     sg.position.set(tmp.x, 3.1, tmp.z); sg.rotation.y = headingOf(tmp) + Math.PI; scene.add(sg);
   });
@@ -697,13 +784,13 @@ export function runRace(host, opts, cb) {
   }
 
   // ---- Zebra people ----
-  const PEOPLE = ['kandura', 'abaya', 'kid', 'casual', 'kurta'];
+  const PEOPLE = NY ? ['casual', 'suit', 'hoodie', 'kid', 'abaya', 'kurta'] : ['kandura', 'abaya', 'kid', 'casual', 'kurta'];
   ZEBRAS.forEach(z => { z.peds = []; z.cool = 4; z.busy = false; });
   function spawnPeds(z) {
     const n = 1 + Math.floor(Math.random() * 3);
     const dir = Math.random() < 0.5 ? 1 : -1;
     for (let i = 0; i < n; i++) {
-      const kind = z.school ? (i === 0 ? 'abaya' : 'kid') : PEOPLE[Math.floor(Math.random() * PEOPLE.length)];
+      const kind = z.school ? (i === 0 ? (NY ? 'casual' : 'abaya') : 'kid') : PEOPLE[Math.floor(Math.random() * PEOPLE.length)];
       const m = makePerson(kind);
       scene.add(m);
       z.peds.push({ m, d: -dir * (HALF + 3.2 + i * 0.9), dir, along: (i - 1) * 1.1, wait: 1.2 + i * 0.25, ph: Math.random() * 6 });
@@ -770,9 +857,10 @@ export function runRace(host, opts, cb) {
 
   // ---- Game state ----
   const G = {
-    t: 0, raceT: 0, phase: 'count', countT: 3.6, paused: false,
+    t: 0, raceT: 0, clock: 0, phase: 'count', countT: 3.6, paused: false,
     coins: 0, shield: 0, boostT: 0, clockBonus: 0,
     penalties: [], safe: 100, overT: 0, underT: 0, speedFlag: false,
+    step: opts.auto ? 0 : -1, stepT: 0, gasHeld: false, braked: false, waiting: false,
     msgT: 0, lastSay: -99, finishT: 0, edgeT: 0, warnBeepT: 0,
     input: { left: false, right: false, gas: false, brake: false },
   };
@@ -918,6 +1006,12 @@ export function runRace(host, opts, cb) {
     });
     return best;
   }
+  // A red/amber light, people at a zebra or a busy junction just ahead of the player.
+  function ruleAhead() {
+    const nose = P.u + NOSE;
+    return LIGHTS.some(l => (l.state !== 'g' && ahead(nose, l.s - 8) < 25) || (junctionBusy(l) && ahead(nose, l.s - 6.4) < 25)) ||
+      ZEBRAS.some(z => (z.busy || z.peds.length > 0) && ahead(nose, z.s - 4.4) < 25);
+  }
   function junctionBusy(l) { return l.cross.some(c => Math.abs(c.t) < HALF + 2.8); }
   function boxOccupied(l) { return racers.some(r => Math.abs(signedGap(r.u, l.s)) < 7.5); }
 
@@ -933,16 +1027,16 @@ export function runRace(host, opts, cb) {
 
   // ---- Update ----
   const VEH = ride === 'bike'
-    ? { acc: 4.8, top: 31, brake: 11, cornerOK: 15.5, len: 2.4 }
-    : { acc: 4.2, top: 33, brake: 10, cornerOK: 17, len: 4.6 };
+    ? { acc: 5.6, top: TOP_MS, brake: 12, cornerOK: 15.5, len: 2.4 }
+    : { acc: 5.0, top: TOP_MS, brake: 11, cornerOK: 17, len: 4.6 };
   const NOSE = ride === 'bike' ? 1.1 : 2.2;   // centre to front bumper
   let lastZone = zoneAt(P.u);
 
   function updateRacerAI(r, dt) {
     if (r.finished && r.u > finishU + 60) { r.v = Math.max(0, r.v - 6 * dt); r.u += r.v * dt; return; }
     const s = r.u;
-    let target = limitAt(s) / 3.6 * r.skill;
-    if (G.raceT < r.react) target = 0;
+    let target = limitMs(s) * r.skill;
+    if (G.clock < r.react) target = 0;
     // corners and slow corners ahead
     sample(s + 14, tmp);
     if (tmp.k > 0 || sample(s, tmp2).k > 0) target = Math.min(target, 15.2 * r.skill);
@@ -979,27 +1073,46 @@ export function runRace(host, opts, cb) {
   function updatePlayer(dt) {
     const r = P;
     const s = r.u;
-    const lim = limitAt(s) / 3.6;
+    const lim = limitMs(s);
     const inp = G.input;
     const done = G.phase !== 'race';
     if (done) {
       r.v = Math.max(0, r.v - 5 * dt); r.brake = true;
     } else if (inp.brake) {
+      // BRAKE: slow down hard; when let go, Easy drops to the lowest speed (20),
+      // or waits at 0 if a red light or zebra is just ahead.
       r.v = Math.max(0, r.v - VEH.brake * dt); r.brake = true;
+      G.braked = true; G.gasHeld = false; G.step = -1;
     } else {
       r.brake = false;
-      if (opts.auto) {
-        const tgt = lim - 0.4;
-        if (r.v < tgt) r.v = Math.min(tgt, r.v + VEH.acc * dt * (G.boostT > 0 ? 3 : 1));
-        else r.v = Math.max(tgt, r.v - 2.5 * dt);
-      } else if (inp.gas) {
-        const room = Math.max(0.15, 1 - r.v / VEH.top);
-        r.v = Math.min(VEH.top, r.v + VEH.acc * dt * (G.boostT > 0 ? 3 : room + 0.25));
+      if (inp.gas) {
+        // GAS: climb the speed steps (20, 25, 35, 50, 60 ... 200), one step at a time.
+        if (!G.gasHeld) { G.gasHeld = true; G.stepT = 0; G.step = stepAbove(r.v); G.waiting = false; G.braked = false; }
+        G.stepT += dt;
+        if (G.stepT >= 0.6) { G.stepT = 0; G.step = Math.min(LAD.length - 1, G.step + 1); }
       } else {
-        r.v = Math.max(0, r.v - 1.3 * dt);
+        if (G.gasHeld) { G.gasHeld = false; G.stepT = 0; G.step = stepAtOrBelow(r.v); }
+        if (G.braked) {
+          G.braked = false; G.stepT = 0;
+          if (opts.auto) { if (r.v < 1.5 && ruleAhead()) G.waiting = true; else G.step = 0; }
+          else G.step = stepAtOrBelow(r.v);
+        }
+        if (G.waiting) {
+          G.step = -1;
+          if (!ruleAhead()) { G.waiting = false; G.step = 0; }
+        } else {
+          // GAS let go: step back down (200, 180, 160 ...), Easy never below 20.
+          G.stepT += dt;
+          const floor = opts.auto ? 0 : -1;
+          if (G.stepT >= 0.9) { G.stepT = 0; if (G.step > floor) G.step--; }
+        }
       }
+      const target = G.step < 0 ? 0 : LAD[G.step];
+      // quick moves so the speed settles on each step (25, 35, 50 ...) and holds there
+      if (r.v < target) r.v = Math.min(target, r.v + 11 * dt * (G.boostT > 0 ? 2 : 1));
+      else r.v = Math.max(target, r.v - 7 * dt);
     }
-    if (G.boostT > 0 && !inp.brake && !done && r.v < lim) r.v = Math.min(lim, r.v + 10 * dt);
+    if (G.boostT > 0 && !inp.brake && !done && r.v < lim) { r.v = Math.min(lim, r.v + 10 * dt); G.step = Math.max(G.step, stepAtOrBelow(r.v)); }
     // steering
     const steer = done ? 0 : (inp.left ? -1 : 0) + (inp.right ? 1 : 0);
     r.steer += (steer - r.steer) * Math.min(1, dt * 8);
@@ -1060,25 +1173,27 @@ export function runRace(host, opts, cb) {
     });
     // speeding
     if (G.phase === 'race') {
-      const kmh = r.v * 3.6, limK = limitAt(r.u);
-      if (kmh > limK + 4) {
+      const spd = r.v / CITY.toMs, limK = limitAt(r.u), overKmh = (r.v - limitMs(r.u)) * 3.6;
+      if (spd > limK + CITY.grace) {
         G.overT += dt; G.underT = 0;
-        // First penalty after 1.8 s, then +3 s for every 2.5 s you keep speeding,
+        // First penalty after 1.8 s, then again every 2.5 s you keep speeding.
+        // The further over the limit, the bigger it is (3 s + 1 s per 12 km/h over),
         // so going too fast never wins the race.
         if (G.overT > 1.8) {
           G.overT = -0.7;
-          penalty('speed', 3, 10, '🚨 Too fast! Limit ' + limK, G.speedFlag ? 'Slow down! The limit is ' + limK + '.' : 'Too fast! The speed limit here is ' + limK + '.');
+          penalty('speed', 3 + Math.round(overKmh / 12), 10, '🚨 Too fast! Limit ' + limK, G.speedFlag ? 'Slow down! The limit is ' + limK + CITY.sayUnit + '.' : 'Too fast! The speed limit here is ' + limK + CITY.sayUnit + '.');
           G.speedFlag = true;
         }
       } else {
         G.overT = 0;
-        if (kmh <= limK) { G.underT += dt; if (G.underT > 4) G.speedFlag = false; }
+        if (spd <= limK) { G.underT += dt; if (G.underT > 4) G.speedFlag = false; }
       }
       const z = zoneAt(r.u);
       if (z !== lastZone) {
-        if (z === 'school') { flash('🚸 School zone: 40', 'warn'); say('School zone. Slow down to 40.'); }
-        else if (z === 'highway') { flash('🛣️ Highway: 100', 'info'); say('Highway. You can go up to 100.'); }
-        else { flash('🏙️ City: 60', 'info'); say('City road. The limit is 60.'); }
+        const lz = CITY.limits[z], u = ' ' + CITY.unit;
+        if (z === 'school') { flash('🚸 School zone: ' + lz + u, 'warn'); say('School zone. Slow down to ' + lz + CITY.sayUnit + '.'); }
+        else if (z === 'highway') { flash('🛣️ Highway: ' + lz + u, 'info'); say('Highway. You can go up to ' + lz + CITY.sayUnit + '.'); }
+        else { flash('🏙️ City: ' + lz + u, 'info'); say('City road. The limit is ' + lz + CITY.sayUnit + '.'); }
         lastZone = z;
       }
     }
@@ -1117,8 +1232,9 @@ export function runRace(host, opts, cb) {
         l.spawnT = 1.6 + Math.random() * 1.4;
         const dir = Math.random() < 0.5 ? 1 : -1;
         const cols = [0xf2efe6, 0xc7ccd3, 0xf5f5f5, 0x2b2f36];
-        const taxi = Math.random() < 0.35;
-        const m3 = makeCar(S, taxi ? 0xf1e3c4 : cols[Math.floor(Math.random() * cols.length)], taxi ? 0xd32f2f : null);
+        const taxi = Math.random() < (NY ? 0.6 : 0.35);
+        const taxiBody = NY ? 0xf7c600 : 0xf1e3c4, taxiSign = NY ? 0xf4f6f8 : 0xd32f2f;
+        const m3 = makeCar(S, taxi ? taxiBody : cols[Math.floor(Math.random() * cols.length)], taxi ? taxiSign : null);
         scene.add(m3);
         l.cross.push({ m: m3, dir, t: -120, v: 11 });
       }
@@ -1177,6 +1293,7 @@ export function runRace(host, opts, cb) {
       z.busyT = busy ? (z.busyT || 0) + dt : 0;
       z.busy = busy;
     });
+    if (boat) { boatX += 6 * dt; if (boatX > 600) boatX = -600; boat.position.x = boatX; }
     // metro train
     trainS += trainDir * 16 * dt;
     if (trainS > mS1 - 70) trainDir = -1; else if (trainS < mS0 + 10) trainDir = 1;
@@ -1225,7 +1342,7 @@ export function runRace(host, opts, cb) {
     camera.position.copy(camPos);
     camera.lookAt(camLook);
     const portrait = host.clientHeight > host.clientWidth;
-    const fov = (portrait ? 74 : 60) + Math.min(10, P.v * 0.3);
+    const fov = (portrait ? 74 : 60) + Math.min(16, P.v * 0.3);
     if (Math.abs(camera.fov - fov) > 0.2) { camera.fov += (fov - camera.fov) * k; camera.updateProjectionMatrix(); }
   }
 
@@ -1234,13 +1351,13 @@ export function runRace(host, opts, cb) {
   function fmt(t) { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); }
   function updateHUD(dt) {
     hudT -= dt;
-    const kmh = Math.round(P.v * 3.6), limK = limitAt(P.u);
+    const kmh = Math.round(P.v / CITY.toMs), limK = limitAt(P.u);
     ui.kmh.textContent = kmh;
-    ui.speedo.classList.toggle('over', kmh > limK + 4);
+    ui.speedo.classList.toggle('over', kmh > limK + CITY.grace);
     if (hudT > 0) return;
     hudT = 0.2;
     ui.limit.textContent = limK;
-    ui.limitBox.classList.toggle('school', limK === 40);
+    ui.limitBox.classList.toggle('school', limK === CITY.limits.school);
     ui.time.textContent = fmt(G.raceT);
     ui.lapn.textContent = 'Lap ' + lapOf(P) + '/' + laps;
     const st = standings();
@@ -1253,26 +1370,38 @@ export function runRace(host, opts, cb) {
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
   function finishRace() {
-    const playerTime = P.finishT;
-    const pen = G.penalties.reduce((a, p) => a + p.secs, 0);
-    const total = Math.max(0, playerTime + pen - G.clockBonus);
-    const rows = racers.map(r => {
-      if (r.isP) return { name: 'You', isP: true, color: r.color, time: total };
-      let t = r.finishT;
-      if (!r.finished) {
-        const avg = Math.max(8, (r.u - r.u0) / Math.max(1, G.raceT));
-        t = G.raceT + (finishU - r.u) / avg;
-      }
-      return { name: r.name, isP: false, color: r.color, time: t };
-    }).sort((a, b) => a.time - b.time);
-    const place = rows.findIndex(r => r.isP) + 1;
     const roadPlace = standings().indexOf(P) + 1;
-    const res = {
-      place, roadPlace, rows, time: playerTime, total, penalties: G.penalties.slice(), penTotal: pen,
-      clockBonus: G.clockBonus, coins: G.coins, safe: G.safe,
-      safeStars: G.safe >= 90 ? 3 : G.safe >= 60 ? 2 : G.safe >= 30 ? 1 : 0,
-    };
-    setTimeout(() => { if (!destroyed) { G.phase = 'done'; destroy(); cb.onFinish(res); } }, 2600);
+    setTimeout(() => {
+      if (destroyed) return;
+      // Let the rivals finish their race off screen, so their times are real.
+      let guard = 0;
+      while (racers.some(r => !r.isP && !r.finished) && guard++ < 8000) {
+        const dt = 0.05;
+        G.t += dt; G.clock += dt;
+        updateWorld(dt);
+        racers.forEach(r => {
+          if (r.isP) return;
+          updateRacerAI(r, dt);
+          if (!r.finished && r.u >= finishU) { r.finished = true; r.finishT = G.clock; }
+        });
+      }
+      const playerTime = P.finishT;
+      const pen = G.penalties.reduce((a, p) => a + p.secs, 0);
+      const total = Math.max(0, playerTime + pen - G.clockBonus);
+      const rows = racers.map(r => {
+        if (r.isP) return { name: 'You', isP: true, color: r.color, time: total };
+        let t = r.finishT;
+        if (!r.finished) t = G.clock + (finishU - r.u) / 15;
+        return { name: r.name, isP: false, color: r.color, time: t };
+      }).sort((a, b) => a.time - b.time);
+      const place = rows.findIndex(r => r.isP) + 1;
+      const res = {
+        place, roadPlace, rows, time: playerTime, total, penalties: G.penalties.slice(), penTotal: pen,
+        clockBonus: G.clockBonus, coins: G.coins, safe: G.safe,
+        safeStars: G.safe >= 90 ? 3 : G.safe >= 60 ? 2 : G.safe >= 30 ? 1 : 0,
+      };
+      G.phase = 'done'; destroy(); cb.onFinish(res);
+    }, 2600);
   }
 
   // ---- Main loop ----
@@ -1314,13 +1443,14 @@ export function runRace(host, opts, cb) {
         updateWorld(dt);
       } else {
         if (G.phase === 'race') G.raceT += dt;
+        G.clock += dt;   // keeps running after you finish, for the rivals' times
         if (G.boostT > 0) { G.boostT -= dt; if (G.boostT <= 0) updatePerkUI(); }
         updateWorld(dt);
         racers.forEach(r => { if (!r.isP) updateRacerAI(r, dt); });
         updatePlayer(dt);
         racers.forEach(r => {
           if (!r.finished && r.u >= finishU) {
-            r.finished = true; r.finishT = G.raceT;
+            r.finished = true; r.finishT = G.clock;
             if (r.isP && G.phase === 'race') {
               G.phase = 'finish';
               ui.count.textContent = '🏁 FINISH!'; ui.count.className = 'rr-count show go';
@@ -1377,7 +1507,7 @@ export function runRace(host, opts, cb) {
   updateCamera(1);
   updateHUD(1);
   say(opts.auto
-    ? 'Get ready! You steer and brake. Stop at red lights and wait at zebra crossings.'
+    ? 'Get ready! You start slowly. Hold gas to go faster and brake to slow down. Watch the speed limit, stop at red lights, and wait at zebra crossings.'
     : 'Get ready! Press gas to go and brake to stop. Watch the speed limit, stop at red lights, and wait at zebra crossings.', true);
   raf = requestAnimationFrame(frame);
 

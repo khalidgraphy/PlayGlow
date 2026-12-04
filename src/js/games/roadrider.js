@@ -39,10 +39,10 @@ export const roadRider = {
   id: 24,
   name: 'Road Rider',
   emoji: '🏎️',
-  desc: '3D city race that teaches road rules',
+  desc: '3D Dubai and New York race with road rules',
   ageHint: 'Age 5+',
   custom: true,
-  guide: 'Race 4 friends around a 3D Dubai style city in a car or on a bike. Steer with ◀ ▶, use BRAKE to stop (and GAS in Pro mode). Stop at red lights, wait for people at zebra crossings and keep to the speed limit: 40 near the school, 60 in the city, 100 on the highway. Breaking a rule adds seconds to your time. Grab coins, 🛡️ shields (block one penalty), ⏱️ clocks (2 seconds off) and ⚡ boosts. Win the race and earn Safe Driver stars.',
+  guide: 'Race 4 friends around a 3D Dubai or New York style city in a car or on a bike. Steer with ◀ ▶. Hold GAS to go faster step by step (20, 25, 35, 50, 60 ... up to 200 km/h); let go and it slows down step by step. BRAKE slows right down or stops. In Easy mode the car rolls at 20 by itself. Stop at red lights, wait for people at zebra crossings and keep to the speed limit: Dubai 40 school, 60 city, 100 highway (km/h); New York 20 school, 25 city, 45 highway (mph). Breaking a rule adds seconds to your time. Grab coins, 🛡️ shields (block one penalty), ⏱️ clocks (2 seconds off) and ⚡ boosts. Win the race and earn Safe Driver stars.',
 
   start(stage, { onExit }) {
     if (abortPrev) abortPrev();
@@ -65,6 +65,7 @@ export const roadRider = {
         color: COLORS[s.color] ? s.color : 'red',
         auto: typeof s.auto === 'boolean' ? s.auto : age <= 6,
         laps: s.laps === 1 ? 1 : 2,
+        city: s.city === 'ny' ? 'ny' : 'dubai',
         voice: s.voice !== false,
       };
     }
@@ -92,7 +93,7 @@ export const roadRider = {
       root.innerHTML = `
         <div class="rr-hero">
           <div class="rr-hero-t">🏎️ Road Rider</div>
-          <div class="rr-hero-s">Dubai City Race · you + 4 rivals</div>
+          <div class="rr-hero-s">${cfg.city === 'ny' ? 'New York' : 'Dubai'} City Race · you + 4 rivals</div>
         </div>
         <div class="rr-sec">Choose your ride</div>
         <div class="rr-rides">
@@ -102,13 +103,13 @@ export const roadRider = {
         <div class="rr-sws">${sw}</div>
         <div class="rr-sec">City</div>
         <div class="rr-chips">
-          <button type="button" class="rr-chip on">🏙️ Dubai</button>
-          <button type="button" class="rr-chip locked" disabled>🗽 New York · soon</button>
+          <button type="button" class="rr-chip${cfg.city === 'dubai' ? ' on' : ''}" data-city="dubai">🏙️ Dubai<small>km/h</small></button>
+          <button type="button" class="rr-chip${cfg.city === 'ny' ? ' on' : ''}" data-city="ny">🗽 New York<small>mph</small></button>
         </div>
         <div class="rr-sec">How do you drive?</div>
         <div class="rr-chips">
-          <button type="button" class="rr-chip${cfg.auto ? ' on' : ''}" data-auto="1">🙂 Easy<small>it goes by itself, you steer + brake</small></button>
-          <button type="button" class="rr-chip${!cfg.auto ? ' on' : ''}" data-auto="0">😎 Pro<small>gas + brake + steer</small></button>
+          <button type="button" class="rr-chip${cfg.auto ? ' on' : ''}" data-auto="1">🙂 Easy<small>rolls at 20 by itself, GAS speeds up step by step</small></button>
+          <button type="button" class="rr-chip${!cfg.auto ? ' on' : ''}" data-auto="0">😎 Pro<small>hold GAS to go, let go and it slows to a stop</small></button>
         </div>
         <div class="rr-sec">Laps</div>
         <div class="rr-chips">
@@ -122,7 +123,7 @@ export const roadRider = {
           <div class="rr-rule"><span class="rr-tl"><i></i><i class="y"></i><i></i></span>Amber: get ready to stop</div>
           <div class="rr-rule"><span class="rr-tl"><i></i><i></i><i class="g"></i></span>Green: go when the road is clear</div>
           <div class="rr-rule"><span class="rr-ico">🚶</span>Zebra crossing: wait for people</div>
-          <div class="rr-rule"><span class="rr-lim">40</span><span class="rr-lim">60</span><span class="rr-lim">100</span>School, city, highway speed</div>
+          <div class="rr-rule">${(cfg.city === 'ny' ? [20, 25, 45] : [40, 60, 100]).map(n => `<span class="rr-lim${cfg.city === 'ny' ? ' us' : ''}">${n}</span>`).join('')}School, city, highway (${cfg.city === 'ny' ? 'mph' : 'km/h'})</div>
           <div class="rr-rule rr-perks">🪙 coins · 🛡️ blocks 1 penalty · ⏱️ 2 s off · ⚡ boost</div>
         </div>
         ${st.races ? `<div class="rr-stats">🏁 ${st.races} races · 🏆 ${st.wins} wins · Safe Driver best ${'⭐'.repeat(st.bestSafe) || '0'}</div>` : ''}
@@ -136,6 +137,7 @@ export const roadRider = {
         if (b.dataset.ride) { cfg.ride = b.dataset.ride; saveSettings(); setup(); }
         else if (b.dataset.color) { cfg.color = b.dataset.color; saveSettings(); setup(); }
         else if (b.dataset.auto) { cfg.auto = b.dataset.auto === '1'; saveSettings(); setup(); }
+        else if (b.dataset.city) { cfg.city = b.dataset.city; saveSettings(); setup(); }
         else if (b.dataset.laps) { cfg.laps = +b.dataset.laps; saveSettings(); setup(); }
         else if (b.dataset.voice) { cfg.voice = !cfg.voice; saveSettings(); setup(); }
         else if (b.classList.contains('rr-start')) go(b);
@@ -173,7 +175,7 @@ export const roadRider = {
       document.documentElement.classList.add('rr-lock');
       try {
         race = mod.runRace(raceHost, {
-          ride: cfg.ride, color: cfg.color, laps: cfg.laps, auto: cfg.auto, voice: cfg.voice,
+          ride: cfg.ride, color: cfg.color, laps: cfg.laps, auto: cfg.auto, voice: cfg.voice, city: cfg.city,
           name: (profile && profile.name) || 'You',
         }, {
           onFinish(res) { race = null; endRace(); results(res); },
@@ -199,7 +201,7 @@ export const roadRider = {
       if (res.place <= 3) st.podiums++;
       st.bestSafe = Math.max(st.bestSafe, res.safeStars);
       st.coins += res.coins;
-      const bk = cfg.ride + cfg.laps;
+      const bk = cfg.city + cfg.ride + cfg.laps;
       const isBest = !st.best[bk] || res.total < st.best[bk];
       if (isBest) st.best[bk] = Math.round(res.total * 10) / 10;
       saveStats();
@@ -210,7 +212,7 @@ export const roadRider = {
       const tips = [];
       if (count.red) tips.push(`🔴 Ran a red light ${count.red}x. Red means stop.`);
       if (count.zebra) tips.push(`🚶 Did not wait at a zebra ${count.zebra}x. People first!`);
-      if (count.speed) tips.push(`🚨 Too fast ${count.speed}x. Watch the round speed signs.`);
+      if (count.speed) tips.push(`🚨 Too fast ${count.speed}x. Watch the speed limit signs.`);
       if (!tips.length) tips.push('✅ No rules broken. A perfect safe driver!');
       const title = res.place === 1 ? '🏆 You won!' : res.place <= 3 ? `${res.place === 2 ? '🥈' : '🥉'} ${ORD[res.place]} place!` : `${ORD[res.place]} place`;
       const moved = res.roadPlace !== res.place

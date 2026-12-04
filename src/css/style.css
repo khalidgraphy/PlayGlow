@@ -3088,3 +3088,9 @@ html.rr-lock, html.rr-lock body { overflow: hidden; }
 @media (max-width: 380px) {
   .rr-speedo { bottom: 98px; }
 }
+/* Road Rider: US style (New York) speed limit signs */
+.rr-lim.us { border-radius: 4px; border: 3px solid #111; width: 26px; height: 32px; }
+.rr-limit.us { border-radius: 6px; border: 3px solid #111; width: 40px; height: 48px; flex-direction: column; line-height: 1; }
+.rr-limit.us em { font-style: normal; font-size: 8px; font-weight: 700; }
+.rr-limit.us.school { box-shadow: 0 0 0 3px #C6E21A; }
+@media (max-width: 380px) { .rr-limit.us { width: 34px; height: 42px; } }
