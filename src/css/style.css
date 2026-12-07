@@ -3151,3 +3151,39 @@ html.rr-lock, html.rr-lock body { overflow: hidden; }
 .dj-keys{color:var(--dj-soft);font-size:15px;margin:14px 2px 0}
 @media(max-width:600px){.dj-pad{grid-template-columns:minmax(0,1fr)}.dj-pad button{min-height:64px;font-size:16px}}
 @media (prefers-reduced-motion:reduce){.dj-root *{animation:none!important;transition:none!important}}
+
+/* ===== Activity 26: Meeran's Aquarium (scoped to .aq-root) ===== */
+.aq-root{position:relative;height:calc(100vh - 235px);min-height:400px;font:17px/1.45 'Fredoka',system-ui,sans-serif;color:#0b3448;-webkit-user-select:none;user-select:none}
+@supports (height:100dvh){.aq-root{height:calc(100dvh - 235px)}}
+.aq-root:fullscreen{height:100%;min-height:0}
+.aq-root:-webkit-full-screen{height:100%;min-height:0}
+.aq-root *{box-sizing:border-box;min-width:0}
+.aq-root button{font:inherit;font-weight:600;cursor:pointer;border:0;border-radius:16px;min-height:48px;padding:6px 16px;background:#fff;color:#0b3448;box-shadow:0 3px 0 #b9e3ec;touch-action:manipulation}
+.aq-root button:focus-visible{outline:3px solid #ff6b4a;outline-offset:2px}
+.aq-root button.on{background:#ff6b4a;color:#fff;box-shadow:0 3px 0 #c4472c}
+.aq-stage{position:absolute;top:0;left:0;right:0;bottom:0;border:8px solid #33505c;border-radius:20px;overflow:hidden;background:#08506e}
+#aq-tank{display:block;width:100%;height:100%;touch-action:none;background:#0a6f8c}
+.aq-tip{position:absolute;left:50%;top:48px;transform:translateX(-50%);background:rgba(0,0,0,.62);color:#fff;padding:5px 16px;border-radius:18px;font-size:16px;pointer-events:none;width:-webkit-max-content;width:max-content;max-width:92%;text-align:center;transition:opacity .4s}
+@supports (max-width:min(1px,2px)){.aq-tip{max-width:min(92%,640px)}}
+.aq-count{position:absolute;right:14px;top:48px;background:rgba(255,255,255,.87);color:#0b3448;padding:2px 12px;border-radius:99px;font-size:14px;font-weight:600;pointer-events:none}
+.aq-bar{position:absolute;left:0;right:0;bottom:10px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:0 10px;pointer-events:none}
+.aq-bar button{pointer-events:auto;box-shadow:0 3px 0 rgba(0,0,0,.27);background:rgba(255,255,255,.93);color:#0b3448}
+.aq-bar .aq-big{background:#ff6b4a;color:#fff;font-size:19px;padding:6px 20px}
+.aq-bar .aq-green{background:#2fa36b}
+.aq-bar .aq-red{background:#c62828;color:#fff}
+.aq-bar button.on{background:#ff6b4a;color:#fff}
+.aq-root .aq-zm{font-size:26px;min-width:48px;padding:0}
+@media(max-width:520px){.aq-stage{border-width:6px;border-radius:14px}.aq-bar{gap:6px;bottom:8px}.aq-bar button{font-size:14px;padding:4px 10px;min-height:42px}.aq-bar .aq-big{font-size:15px;padding:4px 12px}.aq-count,.aq-fs{display:none}}
+.aq-modal{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.53);display:none;align-items:center;justify-content:center;padding:10px;z-index:950}
+.aq-modal.open{display:flex}
+.aq-sheet{background:#fff;border-radius:22px;padding:14px;width:420px;max-width:100%;max-height:100%;overflow:auto}
+.aq-sheet h2{margin:0 0 8px;font-size:24px;line-height:1.1;color:#0b3448}
+#aq-pad{display:block;width:100%;height:auto;border-radius:14px;touch-action:none;background:repeating-linear-gradient(0deg,#eef8fb 0 23px,#d7eef4 23px 24px),#fff}
+.aq-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.aq-root .aq-sw{width:40px;height:40px;min-height:0;border-radius:50%;padding:0;box-shadow:inset 0 0 0 2px rgba(0,0,0,.13)}
+.aq-root .aq-sw.on{outline:3px solid #ff6b4a;outline-offset:2px;box-shadow:inset 0 0 0 2px rgba(0,0,0,.13)}
+.aq-root .aq-sz{min-height:40px;padding:4px 12px}
+#aq-pad.aq-wig{animation:aq-wig .3s ease-in-out 3}
+@keyframes aq-wig{0%,100%{transform:rotate(0) scale(1)}25%{transform:rotate(-4deg) scale(1.03)}75%{transform:rotate(4deg) scale(1.03)}}
+.aq-root .aq-go{flex:1;background:#ff6b4a;color:#fff;box-shadow:0 3px 0 #c4472c}
+@media (prefers-reduced-motion:reduce){.aq-root *{animation:none!important;transition:none!important}}
