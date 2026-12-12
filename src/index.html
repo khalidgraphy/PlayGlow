@@ -2,6 +2,35 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <!-- Moved: playglow.pages.dev -> play.meeranlogy.com. On the old address,
+       send this device's saved progress across once (POST form, top level so
+       browsers don't split storage), then always go to the new address.
+       Only the exact old host; preview deploys (*.playglow.pages.dev) stay. -->
+  <script>
+  (function () {
+    if (location.hostname !== 'playglow.pages.dev') return;
+    var NEW = 'https://play.meeranlogy.com';
+    try { document.documentElement.style.display = 'none'; } catch (e) {}
+    var data = {}, n = 0, moved = false;
+    try {
+      moved = localStorage.getItem('__moved_to_meeranlogy') === '1';
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k !== '__moved_to_meeranlogy') { data[k] = localStorage.getItem(k); n++; }
+      }
+    } catch (e) {}
+    if (moved || !n) { location.replace(NEW + location.pathname + location.search + location.hash); return; }
+    try { localStorage.setItem('__moved_to_meeranlogy', '1'); } catch (e) {}
+    function go() {
+      var f = document.createElement('form');
+      f.method = 'POST'; f.action = NEW + '/__move';
+      var t = document.createElement('input');
+      t.type = 'hidden'; t.name = 'data'; t.value = JSON.stringify(data);
+      f.appendChild(t); document.body.appendChild(f); f.submit();
+    }
+    if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
+  })();
+  </script>
   <!-- Safety net for older / locked-down Android browsers (Vivo, Oppo, in-app
        browsers). Plain ES5 on purpose so it runs everywhere, before the app. -->
   <script>
@@ -55,19 +84,19 @@
   <meta name="theme-color" content="#7C3AED" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="PlayGlow" />
+  <meta name="apple-mobile-web-app-title" content="Meeranlogy" />
 
   <title>PlayGlow — Learning that feels like play | ABC games for kids 4–8</title>
   <meta name="description" content="PlayGlow is a free, ad-free web app of fun letter and word games for kids aged 4–8. No accounts, no tracking. Learn. Play. Glow." />
   <meta name="keywords" content="kids alphabet game, ABC for kids, learn to read app, free phonics games, kids learning PWA, ad-free kids app, preschool reading games" />
-  <link rel="canonical" href="https://playglow.pages.dev/" />
+  <link rel="canonical" href="https://play.meeranlogy.com/" />
 
   <!-- Open Graph (Facebook, WhatsApp, LinkedIn) -->
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://playglow.pages.dev/" />
+  <meta property="og:url" content="https://play.meeranlogy.com/" />
   <meta property="og:title" content="PlayGlow — Learn. Play. Glow." />
   <meta property="og:description" content="Free letter and word games for kids 4–8. No ads. No accounts. Just play." />
-  <meta property="og:image" content="https://playglow.pages.dev/og-image.png" />
+  <meta property="og:image" content="https://play.meeranlogy.com/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
 
@@ -75,7 +104,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="PlayGlow — Learn. Play. Glow." />
   <meta name="twitter:description" content="Free ABC games for kids 4–8. No ads. No accounts." />
-  <meta name="twitter:image" content="https://playglow.pages.dev/og-image.png" />
+  <meta name="twitter:image" content="https://play.meeranlogy.com/og-image.png" />
 
   <!-- Structured data: WebApplication -->
   <script type="application/ld+json">
@@ -84,7 +113,7 @@
     "@type": "WebApplication",
     "name": "PlayGlow",
     "description": "Free letter and word games for kids 4–8. Ad-free PWA.",
-    "url": "https://playglow.pages.dev/",
+    "url": "https://play.meeranlogy.com/",
     "applicationCategory": "EducationalApplication",
     "operatingSystem": "Any (PWA)",
     "audience": { "@type": "PeopleAudience", "suggestedMinAge": 4, "suggestedMaxAge": 8 },
@@ -382,6 +411,6 @@
 
   <script type="module" src="/js/app.js"></script>
   <!-- Browsers too old for modules (before Chrome 61) get a clear message instead of a blank page -->
-  <script nomodule>document.addEventListener('DOMContentLoaded',function(){var d=document.createElement('div');d.setAttribute('style','padding:24px;font:16px system-ui,sans-serif;text-align:center');d.textContent='This browser is too old for PlayGlow. Please open playglow.pages.dev in Google Chrome.';document.body.insertBefore(d,document.body.firstChild);});</script>
+  <script nomodule>document.addEventListener('DOMContentLoaded',function(){var d=document.createElement('div');d.setAttribute('style','padding:24px;font:16px system-ui,sans-serif;text-align:center');d.textContent='This browser is too old for PlayGlow. Please open play.meeranlogy.com in Google Chrome.';document.body.insertBefore(d,document.body.firstChild);});</script>
 </body>
 </html>

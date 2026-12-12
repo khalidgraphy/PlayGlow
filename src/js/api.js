@@ -1,6 +1,7 @@
 // Local dev: vite proxies /api -> http://localhost:8787 (see vite.config.js)
 // Prod: hit the deployed Worker (CORS allows *.pages.dev)
-const BASE = location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+// play.meeranlogy.com: its Worker forwards /api to playglow-api (service binding).
+const BASE = location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.hostname === 'play.meeranlogy.com'
   ? '/api'
   : 'https://playglow-api.khalidgraphy.workers.dev/api';
 
