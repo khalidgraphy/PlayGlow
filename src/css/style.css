@@ -3264,3 +3264,71 @@ html.rr-lock, html.rr-lock body { overflow: hidden; }
 @keyframes mb-in{from{transform:scale(.3);opacity:0}}
 @media(max-width:600px){.mb-desk{display:none}.mb-root .mb-seg button{padding:0 10px;font-size:15px}.mb-root .mb-h{font-size:28px}.mb-keys{height:220px}.mb-nm{font-size:16px}.mb-line{font-size:19px}.mb-wrap{padding:14px 10px 20px}.mb-st{width:26px;margin-left:-13px}.mb-b .mb-st{width:18px;margin-left:-9px}}
 @media (prefers-reduced-motion:reduce){.mb-root *,.mb-pop,.mb-yay div{animation:none!important;transition:none!important}}
+
+/* ---------- Speak & Check box (My Body, Say It!) ---------- */
+.sc-box { width: 100%; margin-top: 10px; }
+.sc-row { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; align-items: stretch; }
+.sc-row .sc-hear { margin-top: 0; padding: 10px 8px; font-size: 15px; }
+.sc-mic { border: 0; border-radius: 18px; background: linear-gradient(135deg, #ff5fa2, #7b3fe4); color: #fff; font: inherit; font-size: 26px; font-weight: 800;
+  padding: 8px 10px; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; box-shadow: 0 4px 0 rgba(80, 30, 140, .35); }
+.sc-mic span { font-size: 16px; }
+.sc-mic:active { transform: translateY(2px); box-shadow: 0 2px 0 rgba(80, 30, 140, .35); }
+.sc-mic.on { animation: sc-pulse 1s ease-in-out infinite; background: linear-gradient(135deg, #16b88a, #1e88e5); }
+.sc-mic.off { opacity: .45; cursor: default; }
+@keyframes sc-pulse { 50% { transform: scale(1.05); box-shadow: 0 0 0 8px rgba(22, 184, 138, .2); } }
+.sc-heard { margin-top: 8px; font-size: 15px; font-weight: 700; color: var(--ink); text-align: center; word-break: break-word; }
+.sc-msg { margin-top: 8px; border-radius: 14px; padding: 10px 12px; font-size: 16px; font-weight: 800; text-align: center; line-height: 1.35; }
+.sc-msg.good { background: #E3F8EC; color: #11734F; }
+.sc-msg.close { background: #FFF4D6; color: #8A5A00; }
+.sc-msg.bad { background: #FDEBF1; color: #A3305E; }
+.sc-msg.info { background: #EEF2FF; color: #3B4A8A; font-weight: 700; font-size: 14px; }
+.sc-langs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin: 8px 0; }
+.sc-lang, .si-set { border: 2px solid var(--line); background: #fff; border-radius: 14px; padding: 8px 4px; font: inherit; font-size: 15px; font-weight: 800; color: var(--ink); cursor: pointer; }
+.sc-lang.active, .si-set.active { border-color: var(--brand, #6b3fd4); background: var(--brand, #6b3fd4); color: #fff; }
+.sc-gate-q { margin-top: 10px !important; }
+.sc-gate-in { width: 100%; box-sizing: border-box; font: inherit; font-size: 24px; font-weight: 800; text-align: center; padding: 8px; border: 2px solid var(--line); border-radius: 12px; }
+.sc-gate-err { color: #C0392B; font-weight: 700; font-size: 14px; margin-top: 6px; }
+
+/* ---------- My Body (activity 28) ---------- */
+.bp-stage { display: grid; grid-template-columns: 1fr; gap: 10px; align-items: start; }
+.bp-fig { background: linear-gradient(180deg, #EAF4FF, #F7F0FF); border-radius: 20px; padding: 8px; display: flex; justify-content: center; }
+.bp-svg { width: 100%; max-width: 230px; height: auto; display: block; cursor: pointer; touch-action: manipulation; }
+.bp-fig-find .bp-svg { max-width: 260px; }
+.bp-glow { fill: rgba(255, 210, 60, .35); stroke: #FFB800; stroke-width: 2; animation: bp-pulse 1.2s ease-in-out infinite; pointer-events: none; }
+.bp-glow.good { fill: rgba(22, 184, 138, .35); stroke: #16b88a; }
+.bp-glow.bad { fill: rgba(255, 95, 162, .3); stroke: #ff5fa2; animation: none; }
+@keyframes bp-pulse { 50% { stroke-width: 3.5; fill-opacity: .55; } }
+.bp-card { margin: 0; }
+.bp-en { font-size: 30px; font-weight: 900; color: var(--ink); }
+.bp-other { font-size: 24px; font-weight: 800; color: var(--brand, #6b3fd4); display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.bp-dot { color: #B9B3D6; }
+.bp-tip { text-align: center; font-size: 14px; font-weight: 700; color: #6c6890; margin: 10px 0 6px; }
+.bp-chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 8px; -webkit-overflow-scrolling: touch; }
+.bp-chip { flex: 0 0 auto; border: 2px solid var(--line); background: #fff; border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 14px; font-weight: 800; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.bp-chip.learned { border-color: #B8E8C7; }
+.bp-chip.active { background: #FFD25C; border-color: #FFB800; }
+.bp-q { font-size: 22px; font-weight: 800; color: var(--ink); text-align: center; margin: 6px 0 8px; }
+.bp-q-hear { border: 0; background: #EEF2FF; border-radius: 50%; width: 38px; height: 38px; font-size: 18px; cursor: pointer; vertical-align: middle; }
+.bp-say-word { font-size: 34px; font-weight: 900; color: var(--ink); text-align: center; }
+.bp-say-sub { font-size: 15px; font-weight: 700; color: #6c6890; text-align: center; min-height: 18px; }
+
+/* ---------- Say It! (activity 29) ---------- */
+.si-sets { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr !important; gap: 6px; margin-bottom: 8px; }
+.si-set { font-size: 13px; padding: 8px 2px; white-space: nowrap; }
+@media (max-width: 380px) { .si-sets { grid-template-columns: 1fr 1fr !important; } }
+.ab-tabs.si-tabs2 { grid-template-columns: 1fr 1fr; }
+.si-card { align-items: center; text-align: center; }
+.si-pic { display: flex; justify-content: center; align-items: center; height: 150px; margin: 4px 0; }
+.si-pic img { max-height: 150px; max-width: 220px; border-radius: 16px; object-fit: cover; }
+.si-emoji { font-size: 96px; line-height: 1; }
+.si-swatch { width: 120px; height: 120px; border-radius: 50%; border: 4px solid #E4E0F5; display: inline-block; }
+.si-num { font-size: 110px; font-weight: 900; color: var(--brand, #6b3fd4); line-height: 1; }
+.si-word { font-size: 36px; font-weight: 900; color: var(--ink); }
+.si-sub { font-size: 15px; font-weight: 700; color: #6c6890; min-height: 18px; }
+.si-q { font-size: 19px; font-weight: 800; color: var(--ink); margin: 4px 0; }
+.si-show { margin-top: 6px; }
+.bp-stage .bp-svg { max-width: 160px; }
+.bp-fig-find .bp-svg { max-width: 240px; }
+.bp-other { direction: ltr; gap: 8px; }
+.bp-l { display: inline-flex; flex-direction: column; align-items: center; background: #F4F0FF; border-radius: 14px; padding: 4px 14px 6px; min-width: 80px; }
+.bp-l small { font-size: 11px; font-weight: 800; color: #8B84B5; text-transform: uppercase; letter-spacing: .04em; }

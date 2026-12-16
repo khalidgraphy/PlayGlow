@@ -29,6 +29,8 @@ import { roadRider }              from './games/roadrider.js';      // id 24 (Ga
 import { dinoJump }               from './games/dinojump.js';       // id 25 (Games, English only)
 import { aquarium }               from './games/aquarium.js';       // id 26 (Edutainment, English only, made by Meeran)
 import { musicBox }               from './games/musicbox.js';       // id 27 (Edutainment, English only, made by Meeran)
+import { myBody }                 from './games/body.js';           // id 28 (Learning, tap + say body parts)
+import { sayIt }                  from './games/sayit.js';          // id 29 (Learning, speak + mic check)
 import { CRUSH_SUBS } from './games/sublevels.js';
 import { COLOR_MAP } from './games/crush.js';
 
@@ -45,7 +47,7 @@ const LEVEL1_PARENT = {
 
 // Display order on home — matches numeric id sequence (1..10)
 // (Daily Word removed; Color Trap moved from id 2 → id 10; Tic Tac Toe new at id 2)
-const HOME_LEVELS = [LEVEL1_PARENT, ticTacToe, wordFinder, hearTap, spellIt, threeNames, firstLetter, matchTrans, missingLetter, colorTrap, wordWheel, tasbeeh, wildCards, snakesLadders, ludo, chess, arabicAlphabet, urduAlphabet, animalSounds, fruitsVeg, talkTime, mathSteps, rockPaperScissors, roadRider, dinoJump, aquarium, musicBox];
+const HOME_LEVELS = [LEVEL1_PARENT, ticTacToe, wordFinder, hearTap, spellIt, threeNames, firstLetter, matchTrans, missingLetter, colorTrap, wordWheel, tasbeeh, wildCards, snakesLadders, ludo, chess, arabicAlphabet, urduAlphabet, animalSounds, fruitsVeg, talkTime, mathSteps, rockPaperScissors, roadRider, dinoJump, aquarium, musicBox, myBody, sayIt];
 // ---------------- Daily Mix + Today's Surprise ----------------
 // Both are picked from a seed of (date + profile), so they stay the same all
 // day and change every morning. Picks respect the kid's age (activity age
@@ -158,7 +160,7 @@ function todaysSurprise() {
 }
 
 // Routing lookup: parent + sub-levels + everything
-const ALL_LEVELS = [LEVEL1_PARENT, ticTacToe, wordFinder, ...CRUSH_SUBS, hearTap, spellIt, threeNames, firstLetter, matchTrans, missingLetter, colorTrap, wordWheel, tasbeeh, wildCards, snakesLadders, ludo, chess, arabicAlphabet, urduAlphabet, animalSounds, fruitsVeg, talkTime, mathSteps, rockPaperScissors, roadRider, dinoJump, aquarium, musicBox, dailyMix];
+const ALL_LEVELS = [LEVEL1_PARENT, ticTacToe, wordFinder, ...CRUSH_SUBS, hearTap, spellIt, threeNames, firstLetter, matchTrans, missingLetter, colorTrap, wordWheel, tasbeeh, wildCards, snakesLadders, ludo, chess, arabicAlphabet, urduAlphabet, animalSounds, fruitsVeg, talkTime, mathSteps, rockPaperScissors, roadRider, dinoJump, aquarium, musicBox, myBody, sayIt, dailyMix];
 
 // Home categories (tabbed). Each activity maps to exactly one bucket.
 const CATEGORIES = [
@@ -195,6 +197,8 @@ const LEVEL_CATEGORY = {
   25: 'games',        // New Dinosaur Jump
   26: 'edutainment',  // Meeran's Aquarium
   27: 'edutainment',  // Twinkle Music Box
+  28: 'learning',     // My Body
+  29: 'learning',     // Say It! (speaking)
 };
 function categoryOf(lvl) { return LEVEL_CATEGORY[lvl.id] || 'learning'; }
 let activeCategory = 'learning';
